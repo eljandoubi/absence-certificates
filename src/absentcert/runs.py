@@ -19,5 +19,6 @@ def run_name(kind: str, n: int, seed: int) -> str:
 def load_net(work: Path, kind: str, n: int, seed: int) -> SpaceTimeNet:
     """Weights saved by scripts/train.py, in evaluation mode."""
     net = SpaceTimeNet()
-    net.load_state_dict(torch.load(work / f"{run_name(kind, n, seed)}.pt"))
+    path = work / f"{run_name(kind, n, seed)}.pt"
+    net.load_state_dict(torch.load(path, map_location="cpu", weights_only=True))
     return net.eval()
