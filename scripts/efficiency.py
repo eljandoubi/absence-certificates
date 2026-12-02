@@ -27,6 +27,7 @@ UNDECIDED_SHARE = 0.10
 UNLABELLED = 5000
 CHUNK = 1000
 EXTRA_CAP = 3000
+TEST_VIDEOS = 2000
 SIZES = (100, 300, 1000)
 REPS = 2000
 
@@ -68,7 +69,7 @@ def run_one(work: Path, out: Path, n: int, seed: int, clean: bool = False) -> No
     second, _ = train_window_detector(
         train.concat(extras), STEPS[n], seed, n_labelled=n
     )
-    test = make_set("test", 2000)
+    test = make_set("test", TEST_VIDEOS)
     base_window, _, base_clip = window_logits(first, test)
     aug_window, _, aug_clip = window_logits(second, test)
     _, _, window_labels = window_table(test)
@@ -154,9 +155,10 @@ def sizes_with_scores(work: Path, clean: bool = False) -> list:
 
 def aggregate(work: Path, out: Path, clean: bool = False) -> None:
     sizes = sizes_with_scores(work, clean)
-    test = make_set("test", 2000)
-    _, video_of_window, window_labels = window_table(test)
-    window_counts = np.bincount(video_of_window)
+    test = make_set("test", TEST_VIDEOS)
+    video_of_window, _, window_labels = window_table(test)
+    window_counts = np.bincount(video_of_window, minlength=len(test))
+    assert (window_counts > 0).all(), "a test video has no window"
     video_counts = np.ones(len(test), dtype=int)
     rng = np.random.default_rng(0)
 

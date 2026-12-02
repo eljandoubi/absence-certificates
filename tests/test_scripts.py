@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from absentcert.dataset import make_set
+from absentcert.dataset import make_set, window_table
 from absentcert.models import count_parameters
 from absentcert.runs import SEEDS, load_net, run_name
 
@@ -279,6 +279,83 @@ def test_all_with_logs_but_no_scores_fails_and_keeps_the_summary(tmp_path, monke
     with pytest.raises(FileNotFoundError):
         efficiency.main()
     assert summary.read_text() == '{"100": {}}\n'
+
+
+def tiny_test_set(efficiency, monkeypatch, videos=24):
+    """The test stream shrunk to a few videos, with a short bootstrap."""
+    monkeypatch.setattr(efficiency, "TEST_VIDEOS", videos)
+    monkeypatch.setattr(efficiency, "REPS", 40)
+    return make_set("test", videos)
+
+
+def save_scores(efficiency, work, **scores):
+    """The same scores for the three seeds of N = 100."""
+    for seed in SEEDS:
+        np.savez(efficiency.scores_path(work, 100, seed), **scores)
+
+
+def test_aggregate_resamples_whole_test_videos_with_all_their_windows(
+    tmp_path, monkeypatch
+):
+    efficiency = load_script("efficiency")
+    test = tiny_test_set(efficiency, monkeypatch)
+    windows = len(window_table(test)[0])
+    work, out = efficiency_folders(tmp_path)
+    save_scores(
+        efficiency,
+        work,
+        base_window=np.arange(windows, dtype=float),
+        aug_window=np.arange(windows, dtype=float),
+        base_clip=np.zeros(len(test)),
+        aug_clip=np.zeros(len(test)),
+    )
+    units = []
+    real = efficiency.bootstrap_difference
+
+    def spy(metric, scores_a, scores_b, counts, rng, reps=1000):
+        units.append(np.asarray(counts).tolist())
+        return real(metric, scores_a, scores_b, counts, rng, reps)
+
+    monkeypatch.setattr(efficiency, "bootstrap_difference", spy)
+    efficiency.aggregate(work, out)
+    # clips of 16 to 24 frames hold (frames - 8) // 2 + 1 windows of 8 frames
+    assert units[0] == ((test.length - 8) // 2 + 1).tolist()
+    assert units[1] == [1] * len(test)
+
+
+def test_aggregate_gives_the_gain_of_the_second_detector_over_the_first(
+    tmp_path, monkeypatch
+):
+    efficiency = load_script("efficiency")
+    test = tiny_test_set(efficiency, monkeypatch)
+    labels = window_table(test)[2].astype(float)
+    hidden = ~test.observable
+    assert (test.observable & test.happened).any()
+    assert (hidden & ~test.happened).sum() >= 3
+    work, out = efficiency_folders(tmp_path)
+    save_scores(
+        efficiency,
+        work,
+        base_window=-labels,
+        aug_window=labels,
+        base_clip=np.where(hidden, 5.0, -1.0),
+        aug_clip=np.where(test.happened, 1.0, -1.0),
+    )
+    efficiency.aggregate(work, out)
+    summary = json.loads((out / "efficiency_summary.json").read_text())["100"]
+    assert summary["auc_difference_per_seed"] == [1.0, 1.0, 1.0]
+    assert summary["auc_difference_mean"] == 1.0
+    assert summary["auc_difference_interval"] == [1.0, 1.0]
+    # the first detector certifies every observable video, the second none that holds
+    # an event, so the miss rate falls from the observable share of the events to 0
+    first_miss = (test.observable & test.happened).sum() / test.happened.sum()
+    assert summary["false_absence_difference_per_seed"] == pytest.approx(
+        [-first_miss] * 3
+    )
+    assert summary["false_absence_difference_mean"] == pytest.approx(-first_miss)
+    low, high = summary["false_absence_difference_interval"]
+    assert -1.0 <= low <= high <= 0.0
+    assert low < high
 
 
 def write_json(path, data):
