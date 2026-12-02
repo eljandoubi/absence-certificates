@@ -82,6 +82,8 @@ def make_set(stream: str, count: int, start: int = 0) -> VideoSet:
 
 def window_table(videos: VideoSet):
     """Video index, first frame and contact label of every window of every video."""
+    if len(videos) == 0:
+        return np.empty(0, dtype=int), np.empty(0, dtype=int), np.empty(0, dtype=bool)
     video_idx, starts, labels = [], [], []
     for i in range(len(videos)):
         s = window_starts(int(videos.length[i]))

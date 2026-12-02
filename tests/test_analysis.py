@@ -1,0 +1,166 @@
+import numpy as np
+import pytest
+
+from absentcert.analysis import (
+    ALPHAS,
+    duration_bin,
+    evaluate_split,
+    gap_bin,
+    occlusion_bin,
+    occlusion_spearman,
+    plain_table,
+    rate,
+    resplit_study,
+    shortest_safe_duration,
+    to_jsonable,
+)
+from absentcert.stats import CANNOT_CONCLUDE, CERTIFIED_ABSENT, HAPPENED
+
+
+def test_bins_on_hand_picked_values():
+    assert duration_bin([1, 2, 3, 4, 5, 8]).tolist() == [0, 1, 2, 2, 3, 3]
+    fractions = [0.0, 0.1, 0.15, 0.2, 0.3, 0.5, 0.7, 1.0]
+    assert occlusion_bin(fractions).tolist() == [0, 1, 1, 2, 2, 3, 4, 4]
+    assert gap_bin([0, 1, 2, 3, 4, 6, 7, 12]).tolist() == [0, 0, 1, 1, 2, 2, 3, 3]
+
+
+def test_rate_reports_counts_and_an_empty_cell():
+    cell = rate(0, 10)
+    assert cell["rate"] == 0.0
+    assert cell["hi"] == pytest.approx(0.3085, abs=1e-4)
+    assert rate(0, 0) == {"k": 0, "n": 0, "rate": None, "lo": None, "hi": None}
+
+
+@pytest.fixture
+def eight_videos():
+    return {
+        "happened": np.array([True] * 4 + [False] * 4),
+        "duration": np.array([1, 1, 3, 6, 0, 0, 0, 0]),
+        "gap_min": np.array([-1, -1, -1, -1, 0, 5, 8, 2]),
+        "occluded_fraction": np.array([0, 0.1, 0.2, 0.6, 0, 0, 0, 0.0]),
+        "determinable": np.ones(8, dtype=bool),
+    }
+
+
+def test_plain_table_on_hand_counted_logits(eight_videos):
+    logit = np.array([-1, 2, -0.5, 3, -2, 1, -3, 0.5])
+    table = plain_table(logit, eight_videos)
+    assert table["auc"] == 0.75
+    assert (table["false_absence"]["k"], table["false_absence"]["n"]) == (2, 4)
+    assert (table["false_presence"]["k"], table["false_presence"]["n"]) == (2, 4)
+    by_duration = table["false_absence_by_duration"]
+    assert [(c["k"], c["n"]) for c in by_duration.values()] == [
+        (1, 2),
+        (0, 0),
+        (1, 1),
+        (0, 1),
+    ]
+    by_occlusion = table["false_absence_by_occlusion"]
+    assert [(c["k"], c["n"]) for c in by_occlusion.values()] == [
+        (1, 1),
+        (0, 1),
+        (1, 1),
+        (0, 0),
+        (0, 1),
+    ]
+    by_gap = table["false_presence_by_gap"]
+    assert [(c["k"], c["n"]) for c in by_gap.values()] == [
+        (0, 1),
+        (1, 1),
+        (1, 1),
+        (0, 1),
+    ]
+
+
+def test_evaluate_split_on_hand_made_decisions():
+    labels = {
+        "happened": np.array([True, True, True, False, False, False]),
+        "duration": np.array([1, 2, 5, 0, 0, 0]),
+        "gap_min": np.array([-1, -1, -1, 1, 3, 9]),
+        "occluded_fraction": np.array([0, 0, 0.4, 0, 0.2, 0.0]),
+        "determinable": np.array([True, True, True, False, True, True]),
+    }
+    decision = np.array(
+        [
+            CERTIFIED_ABSENT,
+            HAPPENED,
+            CANNOT_CONCLUDE,
+            CERTIFIED_ABSENT,
+            HAPPENED,
+            CANNOT_CONCLUDE,
+        ]
+    )
+    out = evaluate_split(decision, labels, np.arange(6))
+    assert (out["failures"], out["events"]) == (1, 3)
+    assert out["risk"] == pytest.approx(1 / 3)
+    assert out["absent_certified"] == pytest.approx(1 / 3)
+    assert out["certified_not_determinable"] == 1.0
+    assert out["risk_by_duration"][:2] == [1.0, 0.0]
+    assert np.isnan(out["risk_by_duration"][2])
+    assert out["risk_by_duration"][3] == 0.0
+    assert out["videos_by_occlusion"] == [4, 0, 1, 1, 0]
+    assert out["certified_by_gap"][0] == 1.0
+    assert out["certified_by_gap"][1] == 0.0
+
+
+def test_shortest_safe_duration_needs_every_longer_bin_to_be_safe():
+    assert shortest_safe_duration([0.2, 0.06, 0.03, 0.01], 0.05) == "3-4"
+    assert shortest_safe_duration([0.2, 0.04, 0.03, 0.01], 0.05) == "2"
+    assert shortest_safe_duration([0.01, 0.2, 0.01, 0.01], 0.05) == "3-4"
+    assert shortest_safe_duration([0.01, 0.01, 0.01, 0.01], 0.05) == "1"
+    assert shortest_safe_duration([0.01, 0.01, 0.01, 0.3], 0.05) is None
+
+
+def test_occlusion_spearman_drops_small_bins():
+    videos = [100, 100, 100, 100, 100]
+    up = occlusion_spearman([0.1, 0.2, 0.3, 0.4, 0.5], videos)
+    down = occlusion_spearman([0.5, 0.4, 0.3, 0.2, 0.1], videos)
+    assert up == pytest.approx(1.0)
+    assert down == pytest.approx(-1.0)
+    few = [100, 100, 100, 5, 5]
+    assert occlusion_spearman([0.1, 0.2, 0.3, 0.0, 0.0], few) == pytest.approx(1.0)
+    assert np.isnan(occlusion_spearman([0.1, 0.2, 0.3], [100, 5, 5]))
+
+
+def synthetic_pool(n=600, seed=0):
+    rng = np.random.default_rng(seed)
+    happened = rng.random(n) < 0.5
+    scores = np.where(happened, rng.random(n), 0.4 * rng.random(n))
+    labels = {
+        "happened": happened,
+        "duration": np.where(happened, rng.integers(1, 9, n), 0),
+        "gap_min": np.where(happened, -1, rng.integers(0, 10, n)),
+        "occluded_fraction": np.zeros(n),
+        "determinable": np.ones(n, dtype=bool),
+    }
+    return scores, np.ones(n, dtype=bool), labels
+
+
+def test_mean_test_risk_over_random_splits_is_close_to_alpha_and_not_above():
+    scores, observable, labels = synthetic_pool()
+    summary = resplit_study(scores, observable, labels, reps=200)
+    for alpha in ALPHAS:
+        mean = summary[str(alpha)]["risk_mean"]
+        assert mean <= alpha + 0.004
+        if alpha >= 0.05:
+            assert mean >= alpha - 0.012
+
+
+def test_resplit_summary_is_reproducible_and_complete():
+    scores, observable, labels = synthetic_pool()
+    a = resplit_study(scores, observable, labels, reps=20, seed=3)
+    b = resplit_study(scores, observable, labels, reps=20, seed=3)
+    assert to_jsonable(a) == to_jsonable(b)
+    row = a["0.05"]
+    assert row["splits"] == 20
+    assert set(row["risk_by_duration"]) == {"1", "2", "3-4", "5-8"}
+    assert 0.0 <= row["share_risk_above_alpha"] <= 1.0
+
+
+def test_json_conversion_turns_nan_into_none_and_numpy_into_python():
+    out = to_jsonable(
+        {"a": np.float64(0.5), "b": [np.int64(2), np.nan], "c": np.bool_(1)}
+    )
+    assert out == {"a": 0.5, "b": [2, None], "c": True}
+    assert type(out["a"]) is float
+    assert type(out["b"][0]) is int
