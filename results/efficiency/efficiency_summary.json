@@ -1,0 +1,68 @@
+{
+ "100": {
+  "auc_difference_per_seed": [
+   -0.01753136032888436,
+   -0.02272971054893047,
+   -0.060159217975032875
+  ],
+  "auc_difference_mean": -0.0334734296176159,
+  "auc_difference_interval": [
+   -0.05632798876068311,
+   -0.01414780098236227
+  ],
+  "false_absence_difference_per_seed": [
+   0.042211055276381915,
+   0.036180904522613064,
+   0.0743718592964824
+  ],
+  "false_absence_difference_mean": 0.05092127303182579,
+  "false_absence_difference_interval": [
+   0.03054982979977288,
+   0.07677170136896154
+  ]
+ },
+ "300": {
+  "auc_difference_per_seed": [
+   -0.01928770689520498,
+   -0.011775797779447261,
+   -0.013328818260848974
+  ],
+  "auc_difference_mean": -0.014797440978500406,
+  "auc_difference_interval": [
+   -0.020490593379673253,
+   -0.008471654698511128
+  ],
+  "false_absence_difference_per_seed": [
+   0.004020100502512563,
+   0.007035175879396985,
+   0.0
+  ],
+  "false_absence_difference_mean": 0.003685092127303183,
+  "false_absence_difference_interval": [
+   0.0,
+   0.009505839700833258
+  ]
+ },
+ "1000": {
+  "auc_difference_per_seed": [
+   -0.0070078784642637615,
+   -0.00897076164893551,
+   -0.00026471887529888605
+  ],
+  "auc_difference_mean": -0.005414452996166053,
+  "auc_difference_interval": [
+   -0.009397808509411652,
+   -0.00045167692834645107
+  ],
+  "false_absence_difference_per_seed": [
+   0.0010050251256281408,
+   0.0010050251256281408,
+   0.0010050251256281408
+  ],
+  "false_absence_difference_mean": 0.0010050251256281408,
+  "false_absence_difference_interval": [
+   0.0,
+   0.0026615437793082487
+  ]
+ }
+}

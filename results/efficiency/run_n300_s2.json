@@ -1,0 +1,17 @@
+{
+ "n": 300,
+ "seed": 2,
+ "lambda": 3.8550434112548824,
+ "unlabelled": 5000,
+ "certified": 1160,
+ "certified_that_hold_an_event": 173,
+ "extras_used": 1160,
+ "extra_windows": 8217,
+ "extra_windows_with_contact": 571,
+ "auc_base": 0.9415861226979032,
+ "auc_with_extras": 0.9282573044370542,
+ "false_absence_base": 0.0,
+ "false_absence_with_extras": 0.0,
+ "seconds": 144.0,
+ "load_average": 31.6
+}
