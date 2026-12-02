@@ -329,3 +329,22 @@ def test_verdict_table_says_when_no_mean_is_above_alpha(tmp_path):
     results = verdict_results(tmp_path, [0.009, 0.049, 0.099])
     strict = table_row(report.section_verdicts(results), "H2, no tolerance")
     assert "| supported | no mean above alpha |" in strict
+
+
+def test_extras_table_puts_the_main_and_control_counts_side_by_side(tmp_path):
+    report = load_script("report")
+    for folder, videos, windows, contact in (
+        ("efficiency", 10, 70, 4),
+        ("efficiency_clean", 8, 56, 0),
+    ):
+        for seed in SEEDS:
+            run = {
+                "extras_used": videos + seed,
+                "extra_windows": windows + seed,
+                "extra_windows_with_contact": contact,
+            }
+            write_json(tmp_path / folder / f"run_n100_s{seed}.json", run)
+    rows = report.section_extras(tmp_path).splitlines()
+    assert rows[2] == "| 0 | 10 | 8 | 70 | 56 | 4 | 0 |"
+    assert rows[4] == "| 2 | 12 | 10 | 72 | 58 | 4 | 0 |"
+    assert len(rows) == 5

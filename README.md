@@ -13,7 +13,7 @@ All numbers below are copied from `results/` by `scripts/report.py`. Each traini
 - The plain clip classifier trained on 1,000 videos calls 12.3 percent of the events absent, and 19.4 percent of those that last one or two frames.
 - Conformal risk control keeps the mean risk at alpha: 4.90 to 5.01 percent at alpha 0.05. A single split ends above alpha in 36 to 50 percent of the cases, and one-frame events carry a risk of 26.2 to 28.2 percent.
 - At alpha 0.05 the certificate declares absent 38.8 to 39.0 percent of the absent videos and leaves 59.9 to 60.7 percent undecided. Only videos with no occluded frame can be certified.
-- The certified clips did not help as extra negatives: the window AUC at N = 100 falls by 0.0335, and 11.70 to 12.79 percent of the certified clips hold an event. Without those clips, in a control that reads the simulator labels, the AUC rises by 0.0158.
+- The certified clips did not help as extra negatives: the window AUC at N = 100 falls by 0.0335, and 11.70 to 12.79 percent of the certified clips hold an event. Without those clips, in a control that reads the simulator labels, the AUC rises by 0.0158. That is consistent with those clips contributing to the loss, but the control also changes the size and the composition of the extras.
 
 ### Verdicts
 
@@ -245,7 +245,17 @@ The control repeats the N = 100 runs after removing the certified videos that ho
 | 100 | 0.8614 | 0.8773 | +0.0158 [+0.0045, +0.0285] | 0.4 to 0.9 | +0.6 [+0.0, +1.3] | 882 | 12.12 | 0 |
 <!-- end:efficiency_clean -->
 
-With those videos removed, the extras raise the window AUC by 0.0158 (interval from 0.0045 to 0.0285), a mean gain below the 0.02 of H5. The share of test events declared absent at 10 percent undecided still rises, from 0.4 to 0.9 percent. The loss in the main table therefore comes from the certified videos that hold an event, and the other extras give a small gain at N = 100. A stricter alpha would certify fewer such videos; it was not run.
+With those videos removed, the extras raise the window AUC by 0.0158 (interval from 0.0045 to 0.0285), a mean gain below the 0.02 of H5. The share of test events declared absent at 10 percent undecided still rises, from 0.4 to 0.9 percent. This is consistent with the certified videos that hold an event contributing to the loss in the main table, but the control changes more than that. It also makes the set of extras smaller and changes its composition: the table gives the videos and the windows of both runs, and the windows with contact, which the main runs label as negatives, are all gone.
+
+<!-- table:efficiency_extras -->
+| seed | extra videos, main | extra videos, control | extra windows, main | extra windows, control | windows with contact, main | windows with contact, control |
+|---|---|---|---|---|---|---|
+| 0 | 1056 | 928 | 7414 | 6542 | 411 | 0 |
+| 1 | 891 | 760 | 6257 | 5357 | 493 | 0 |
+| 2 | 1060 | 959 | 7492 | 6784 | 341 | 0 |
+<!-- end:efficiency_extras -->
+
+A control that removes the same number of videos at random, instead of the ones that hold an event, was not run, so the data do not separate the effect of the contaminated videos from the effect of a smaller and different set of extras. A stricter alpha would certify fewer such videos; it was not run either.
 
 ## What is in the repo
 

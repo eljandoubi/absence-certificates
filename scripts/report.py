@@ -343,6 +343,29 @@ def section_efficiency(results: Path, folder: str = "efficiency") -> str:
     return table(headers, rows)
 
 
+def section_extras(results: Path) -> str:
+    """Videos and windows added as negatives at N = 100, main runs and control."""
+    headers = [
+        "seed",
+        "extra videos, main",
+        "extra videos, control",
+        "extra windows, main",
+        "extra windows, control",
+        "windows with contact, main",
+        "windows with contact, control",
+    ]
+    keys = ("extras_used", "extra_windows", "extra_windows_with_contact")
+    rows = []
+    for seed in SEEDS:
+        main = load(results / "efficiency" / f"run_n100_s{seed}.json")
+        control = load(results / "efficiency_clean" / f"run_n100_s{seed}.json")
+        if main and control:
+            rows.append(
+                (seed,) + tuple(run[k] for k in keys for run in (main, control))
+            )
+    return table(headers, rows)
+
+
 CLAIMS = {
     "H1": "plain classifier misses above 20% of events of 1 or 2 frames (N = 1,000)",
     "H2": "mean test risk is at most alpha over 200 re-splits, each alpha",
@@ -418,6 +441,7 @@ SECTIONS = {
     "conformal_models": lambda r: conformal_blocks(r)["models"],
     "efficiency": section_efficiency,
     "efficiency_clean": lambda r: section_efficiency(r, "efficiency_clean"),
+    "efficiency_extras": section_extras,
     "verdicts": section_verdicts,
 }
 
