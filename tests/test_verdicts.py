@@ -73,6 +73,12 @@ def test_h2_tolerance_is_counted_in_resplit_standard_errors():
     assert verdicts.h2(close, range(3))["cells"][0]["mc_se"] == 0.001
 
 
+def test_h2_with_no_seed_gives_no_verdict():
+    assert verdicts.h2(conformal([0.009, 0.049, 0.099]), [])["verdict"] == (
+        verdicts.INCONCLUSIVE
+    )
+
+
 def test_h3_compares_the_one_frame_bin_with_alpha():
     assert (
         verdicts.h3(conformal([0, 0.2, 0]), range(3))["verdict"] == verdicts.SUPPORTED
@@ -105,6 +111,21 @@ def test_h4_uses_the_correlation_threshold():
     bad = conformal([0, 0.9, 0])
     bad["window_n1000_s0"]["0.05"]["undecided_occlusion_spearman"] = 0.5
     assert verdicts.h4(bad, range(3))["verdict"] == verdicts.INCONCLUSIVE
+
+
+def test_h4_does_not_count_a_missing_correlation_against_the_claim():
+    def with_correlations(*rhos):
+        study = conformal([0, 0.9, 0])
+        for seed, rho in enumerate(rhos):
+            study[f"window_n1000_s{seed}"]["0.05"]["undecided_occlusion_spearman"] = rho
+        return study
+
+    missing = with_correlations(None, None, None)
+    assert verdicts.h4(missing, range(3))["verdict"] == verdicts.INCONCLUSIVE
+    partly = with_correlations(None, 0.5, 0.5)
+    assert verdicts.h4(partly, range(3))["verdict"] == verdicts.INCONCLUSIVE
+    low = with_correlations(0.5, 0.5, 0.5)
+    assert verdicts.h4(low, range(3))["verdict"] == verdicts.CONTRADICTED
 
 
 @pytest.mark.parametrize(

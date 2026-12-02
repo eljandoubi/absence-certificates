@@ -46,7 +46,7 @@ def h2(conformal: dict, seeds, n: int = 1000, tolerance: float = 2.0) -> dict:
             )
     if any(c["mean"] > c["alpha"] + tolerance * c["mc_se"] for c in cells):
         verdict = CONTRADICTED
-    elif all(c["mean"] <= c["alpha"] for c in cells):
+    elif _all(c["mean"] <= c["alpha"] for c in cells):
         verdict = SUPPORTED
     else:
         verdict = INCONCLUSIVE
@@ -82,7 +82,7 @@ def h4(conformal: dict, seeds, n: int = 1000, alpha: str = "0.05") -> dict:
     ]
     if _all(c["rho"] is not None and c["rho"] >= 0.8 for c in cells):
         verdict = SUPPORTED
-    elif _all(c["rho"] is None or c["rho"] < 0.8 for c in cells):
+    elif _all(c["rho"] is not None and c["rho"] < 0.8 for c in cells):
         verdict = CONTRADICTED
     else:
         verdict = INCONCLUSIVE
