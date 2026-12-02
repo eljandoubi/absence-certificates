@@ -10,9 +10,10 @@ import numpy as np
 import pytest
 
 from absentcert.canvas import GREY
-from absentcert.dataset import make_set, window_table
+from absentcert.dataset import VideoSet, make_set, window_table
 from absentcert.models import count_parameters
 from absentcert.runs import SEEDS, load_net, run_name
+from absentcert.sim import Occluder, build_video
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -1039,3 +1040,183 @@ def test_grey_windows_script_counts_the_labelled_and_the_accepted_windows(
         "windows": sum(len(grey_by_window(a)) for a in accepted),
         "windows_with_grey": sum(int(grey_by_window(a).sum()) for a in accepted),
     }
+
+
+def still(row, col):
+    return np.tile(np.array([row, col]), (16, 1))
+
+
+def moving(rows, cols):
+    return np.stack([np.asarray(rows), np.asarray(cols)], axis=1)
+
+
+def shortcut_set():
+    """Seven hand-built clips of 16 frames; the red square stays at (10, 10)."""
+    t = np.arange(16)
+    red, grey_corner = still(10, 10), (0, 0, 4, 4)
+    videos = [
+        # an event from frame 10, the circle slides 1 pixel per frame
+        build_video(red, moving(np.full(16, 10), 25 - t)),
+        # an event from frame 5, 3 pixels per frame
+        build_video(red, moving(np.full(16, 10), np.maximum(28 - 3 * t, 3))),
+        build_video(red, still(10, 18)),  # a near miss, gap 2
+        # a far pair, gap 9, that moves down 1 pixel per frame together
+        build_video(moving(3 + t, np.full(16, 5)), moving(3 + t, np.full(16, 20))),
+        build_video(red, still(10, 14)),  # contact in every frame
+        build_video(red, still(10, 18), occluder=Occluder(*grey_corner, 1, 5)),
+        build_video(red, still(10, 18), occluder=Occluder(*grey_corner, 3, 8)),
+    ]
+    frames = np.zeros((len(videos), 24, 32, 32), dtype=np.uint8)
+    contact = np.zeros((len(videos), 24), dtype=bool)
+    for i, video in enumerate(videos):
+        frames[i, :16] = video.frames
+        contact[i, :16] = video.contact
+    return VideoSet(
+        frames=frames,
+        length=np.full(len(videos), 16),
+        contact=contact,
+        happened=np.array([v.happened for v in videos]),
+        duration=np.array([v.duration for v in videos]),
+        gap_min=np.array([v.gap_min for v in videos]),
+        determinable=np.array([v.determinable for v in videos]),
+        occluded_fraction=np.array([v.occluded_fraction for v in videos]),
+        observable=np.array([v.windows_observable for v in videos]),
+    )
+
+
+def test_centroid_and_mean_step_on_hand_made_values():
+    shortcut = load_script("shortcut")
+    frames = np.zeros((1, 2, 32, 32), dtype=np.uint8)
+    frames[0, 0, 4:7, 10:13] = 2  # a 3 by 3 block of blue, centre (5, 11)
+    centres = shortcut.centroids(frames, 2)
+    assert centres[0, 0].tolist() == [5.0, 11.0]
+    assert np.isnan(centres[0, 1]).all()
+    nan = np.nan
+    path = np.array(
+        [
+            [[0.0, 0.0], [3.0, 4.0], [3.0, 4.0]],  # steps 5 and 0
+            [[0.0, 0.0], [0.0, 3.0], [nan, nan]],  # one known step, 3
+            [[0.0, 0.0], [nan, nan], [0.0, 2.0]],  # no known step
+        ]
+    )
+    steps = shortcut.mean_step(path)
+    assert steps[:2].tolist() == [2.5, 3.0]
+    assert np.isnan(steps[2])
+
+
+def test_the_shortcut_features_and_clean_spans_of_seven_hand_built_clips():
+    shortcut = load_script("shortcut")
+    videos = shortcut_set()
+    index, first = np.arange(len(videos)), np.zeros(len(videos), dtype=int)
+    features = shortcut.span_features(videos, index, first)
+    # blue displacement and the displacement of the blue-red offset: the first
+    # clip slides 1, the second 3, the near miss stands, the far pair moves
+    # together so its offset does not change; the last three do not move
+    assert features[:4].tolist() == [[1, 1], [3, 3], [0, 0], [1, 0]]
+    assert (features[4:] == 0).all()
+    # contact in the first frames (clip 4) or grey there (clip 5) is left out;
+    # grey from frame 3 on (clip 6) is not in the first three frames 0, 1, 2
+    clean = shortcut.clean_span(videos, index, first)
+    assert clean.tolist() == [True, True, True, True, False, False, True]
+
+
+def test_the_shortcut_windows_are_clean_until_contact_enters_their_first_frames():
+    shortcut = load_script("shortcut")
+    videos = shortcut_set().take([0])
+    video, start, label = shortcut.rows_of(videos, "window")
+    assert start.tolist() == [0, 2, 4, 6, 8]
+    # contact in the frames 10 to 15 enters the first three frames, 8 to 10, of the
+    # last window only
+    assert shortcut.clean_span(videos, video, start).tolist() == [True] * 4 + [False]
+    assert label.tolist() == [False, False, True, True, True]
+    assert shortcut.span_features(videos, video, start)[:4, 0].tolist() == [1.0] * 4
+
+
+def test_blue_displacement_by_kind_counts_only_the_clean_clips():
+    shortcut = load_script("shortcut")
+    by_kind = shortcut.displacement_by_kind(shortcut_set())
+    assert by_kind == {
+        "event": {"clips": 2, "mean": 2.0},
+        "near_miss": {"clips": 2, "mean": 0.0},
+        "far": {"clips": 1, "mean": 1.0},
+    }
+
+
+def test_logistic_score_rises_with_the_feature_and_fills_a_missing_value():
+    shortcut = load_script("shortcut")
+    x = np.array([[0.0, 0.0], [1.0, 0.0], [2.0, 0.0], [3.0, 0.0]])
+    score = shortcut.fit_logistic(x, [0, 0, 1, 1])
+    out = score(np.array([[0.0, 0], [1.0, 0], [1.5, 0], [2.0, 0], [3.0, 0]]))
+    assert (np.diff(out) > 0).all()
+    # the data are symmetric about 1.5, so the fitted logit is 0 there
+    assert out[2] == pytest.approx(0.0, abs=1e-4)
+    assert score(np.array([[np.nan, 0.0]]))[0] == pytest.approx(out[2], abs=1e-9)
+
+
+def test_bootstrap_auc_of_a_perfect_score_is_one_to_one():
+    shortcut = load_script("shortcut")
+    label = np.array([True, False] * 20)
+    video = np.arange(40) // 2
+    low, high = shortcut.bootstrap_auc(
+        label.astype(float), label, video, np.random.default_rng(0), reps=30
+    )
+    assert (low, high) == (1.0, 1.0)
+
+
+def test_shortcut_cell_scores_the_clean_clips_of_the_hand_built_stream():
+    shortcut = load_script("shortcut")
+    videos = shortcut_set()
+    rng = np.random.default_rng(0)
+    cell = shortcut.one_cell(videos, videos, "clip", True, 20, rng)
+    assert (cell["rows"], cell["positive"], cell["fit_rows"]) == (5, 2, 5)
+    # the blue displacement alone ranks the events 1 and 3 against 0, 1 and 0: five
+    # wins and a tie out of six pairs
+    assert cell["auc_blue_displacement"] == pytest.approx(5.5 / 6)
+    # the offset displacement splits that tie (the event moves its offset, the far
+    # pair does not), and the two features separate the five clips
+    assert cell["auc"] == 1.0
+    all_rows = shortcut.one_cell(videos, videos, "clip", False, 20, rng)
+    assert (all_rows["rows"], all_rows["positive"]) == (7, 3)
+
+
+def clean_spans_by_loop(videos):
+    """Clips and windows with no contact and no grey in their first three frames."""
+    video_idx, starts, _ = window_table(videos)
+
+    def clean(i, s):
+        return not any(
+            videos.contact[i, t] or (videos.frames[i, t] == GREY).any()
+            for t in range(s, s + 3)
+        )
+
+    clips = sum(clean(i, 0) for i in range(len(videos)))
+    windows = sum(clean(i, s) for i, s in zip(video_idx, starts, strict=True))
+    return clips, windows
+
+
+def test_shortcut_script_counts_the_clean_clips_and_windows_of_its_streams(
+    tmp_path, monkeypatch
+):
+    shortcut = load_script("shortcut")
+    argv = ["shortcut.py", "--out", str(tmp_path), "--fit-videos", "60"]
+    argv += ["--test-videos", "60", "--reps", "20"]
+    monkeypatch.setattr(sys, "argv", argv)
+    shortcut.main()
+    study = json.loads((tmp_path / "shortcut.json").read_text())
+    test, fit = make_set("test", 60), make_set("val", 60)
+    clips, windows = clean_spans_by_loop(test)
+    fit_clips, fit_windows = clean_spans_by_loop(fit)
+    assert study["clip"]["clean"]["rows"] == clips
+    assert study["window"]["clean"]["rows"] == windows
+    assert study["clip"]["clean"]["fit_rows"] == fit_clips
+    assert study["window"]["clean"]["fit_rows"] == fit_windows
+    assert study["clip"]["all"]["rows"] == 60
+    assert study["window"]["all"]["rows"] == len(window_table(test)[0])
+    assert study["clip"]["all"]["positive"] == int(test.happened.sum())
+    assert study["fit"] == {"stream": "val", "videos": 60}
+    for level, kind in product(("clip", "window"), ("clean", "all")):
+        cell = study[level][kind]
+        assert 0.0 <= cell["auc"] <= 1.0
+        assert cell["interval"][0] <= cell["interval"][1]
+    kinds = study["blue_displacement_by_kind"]
+    assert sum(kinds[name]["clips"] for name in kinds) == clips
