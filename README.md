@@ -1,3 +1,311 @@
 # absence-certificates
 
-In short synthetic videos, how often does a plain clip classifier say that an event did not happen when it did, can a windowed detector with conformal risk control certify absence with a guaranteed bound on that error, what does the guarantee cost in clips left undecided, and do the certified-absent clips help a detector reach the same quality with fewer labelled videos?
+A plain classifier that says "the event did not happen" can be wrong, and the error is hard to see when the event is short or partly hidden. This repository measures that error on synthetic videos. It then tests a certificate for absence: a windowed detector whose threshold comes from conformal risk control, so that the share of events declared absent stays at or below a chosen alpha on average. Two more questions follow: how many clips the guarantee leaves undecided, and whether the clips certified as absent help a detector reach the same quality with fewer labelled videos.
+
+The videos are 32 by 32 clips of 16 to 24 frames. A red square and a blue circle move on straight lines and bounce off the walls, one to three distractors move around them, and sometimes a grey rectangle hides part of the scene. The event is "the square touches the circle": the two share a pixel in some frame, for 1 to 8 frames. The simulator knows whether the event happened and whether the frames could have shown it, so every guarantee is checked against the truth. There is no external data and no download.
+
+## Results
+
+All numbers below are copied from `results/` by `scripts/report.py`. Each training size N (100, 300 or 1,000 labelled videos) has three seeds, and each seed has its own training videos and initialisation. Every model scores one pool of 4,000 videos, with 1,944 events and 2,056 absent videos. Calibration and test sets for the certificate come from 200 random re-splits of that pool. A video's occluded fraction is the share of its frames in which a grey rectangle hides at least 20 percent of the area around the two sprites. Method notes define the columns of the tables.
+
+### Summary
+
+- The plain clip classifier trained on 1,000 videos calls 12.3 percent of the events absent, and 19.4 percent of those that last one or two frames.
+- Conformal risk control keeps the mean risk at alpha: 4.90 to 5.01 percent at alpha 0.05. A single split ends above alpha in 36 to 50 percent of the cases, and one-frame events carry a risk of 26.2 to 28.2 percent.
+- At alpha 0.05 the certificate declares absent 38.8 to 39.0 percent of the absent videos and leaves 59.9 to 60.7 percent undecided. Only videos with no occluded frame can be certified.
+- The certified clips did not help as extra negatives: the window AUC at N = 100 falls by 0.0335, and 11.70 to 12.79 percent of the certified clips hold an event. Without those clips, in a control that reads the simulator labels, the AUC rises by 0.0158.
+
+### Verdicts
+
+The five hypotheses and the rule that turns each table into a verdict were committed in `docs/hypotheses.md` before any evaluation script ran. "Inconclusive" means that the rule gives neither verdict. The evidence column is in percent, except for H4 (a correlation) and H5 (a difference of AUC).
+
+<!-- table:verdicts -->
+| id | claim | verdict | evidence |
+|---|---|---|---|
+| H1 | plain classifier misses above 20% of events of 1 or 2 frames (N = 1,000) | inconclusive | seed 0: 17.7 [14.4, 21.5]; seed 1: 21.4 [17.7, 25.4]; seed 2: 19.2 [15.8, 23.1] |
+| H2 | mean test risk is at most alpha over 200 re-splits, each alpha | inconclusive | s0 alpha 0.01: 0.94; s0 alpha 0.05: 4.93; s0 alpha 0.1: 9.94; s1 alpha 0.01: 0.92; s1 alpha 0.05: 5.01; s1 alpha 0.1: 9.92; s2 alpha 0.01: 0.91; s2 alpha 0.05: 4.90; s2 alpha 0.1: 9.95 |
+| H3 | risk of the 1-frame bin exceeds alpha = 0.05 | supported | seed 0: 26.2 (se 0.23); seed 1: 27.6 (se 0.25); seed 2: 28.2 (se 0.30) |
+| H4 | undecided share grows with occluded fraction (Spearman at least 0.8) | inconclusive | seed 0: 0.90; seed 1: 0.60; seed 2: 0.70 |
+| H5 | extra certified negatives raise window AUC at N = 100 by at least 0.02 | contradicted | -0.0335 [-0.0563, -0.0141] |
+<!-- end:verdicts -->
+
+- H1: the clip classifier calls 17.7, 21.4 and 19.2 percent of the events of one or two frames absent, and every interval contains 0.20.
+- H2: the mean test risk is at most alpha in eight of the nine cells. The ninth is 5.01 against 5.00 (seed 1, alpha 0.05), within two standard errors, so the rule gives no verdict.
+- H3: one-frame events carry a risk of 26.2 to 28.2 percent at alpha 0.05, more than five times the nominal level.
+- H4: the correlation is 0.90 for seed 0 and 0.60 and 0.70 for the others; the occlusion section shows why.
+- H5: the extra negatives lower the window AUC at N = 100 by 0.0335 (interval from -0.0563 to -0.0141), so the claim of a gain of at least 0.02 is contradicted.
+
+### Plain classifier
+
+The models score the pool at the default threshold, a probability of 0.5. The miss rate is the share of events called absent, and false presence is the share of absent videos called present.
+
+<!-- table:plain -->
+| model | N | seeds | video AUC | miss 1-2 frames (%) | miss 3-4 (%) | miss 5-8 (%) | miss all (%) | false presence (%) |
+|---|---|---|---|---|---|---|---|---|
+| clip | 100 | 3 | 0.761 | 33.1 | 32.5 | 28.9 | 30.9 | 30.1 |
+| clip | 300 | 3 | 0.813 | 30.3 | 26.6 | 21.5 | 24.9 | 24.2 |
+| clip | 1000 | 3 | 0.946 | 19.4 | 14.2 | 7.9 | 12.3 | 11.4 |
+| window | 100 | 3 | 0.903 | 16.2 | 11.0 | 3.9 | 8.7 | 30.1 |
+| window | 300 | 3 | 0.967 | 7.8 | 3.4 | 0.2 | 2.8 | 21.2 |
+| window | 1000 | 3 | 0.983 | 7.8 | 2.0 | 0.2 | 2.5 | 15.2 |
+<!-- end:plain -->
+
+At N = 1,000 the clip classifier misses 12.3 percent of the events, 19.4 percent of those that last one or two frames and 7.9 percent of those that last five to eight. With 100 labelled videos it misses 30.9 percent, and its video AUC is 0.761 on average. The window detector is trained on the exact label of each window. It misses 2.5 percent of the events at N = 1,000 and calls 15.2 percent of the absent videos present, against 11.4 percent for the clip classifier.
+
+The next tables pool the three seeds at N = 1,000 and give exact Clopper-Pearson 95 percent intervals.
+
+<!-- table:plain_duration -->
+clip, N = 1,000: miss rate (%) by duration, seeds pooled
+
+| frames | rate [95% interval] |
+|---|---|
+| 1 | 19.4 [16.6, 22.5] |
+| 2 | 19.5 [16.6, 22.7] |
+| 3-4 | 14.2 [12.5, 16.1] |
+| 5-8 | 7.9 [7.0, 9.0] |
+
+window, N = 1,000: miss rate (%) by duration, seeds pooled
+
+| frames | rate [95% interval] |
+|---|---|
+| 1 | 11.0 [8.8, 13.5] |
+| 2 | 4.5 [3.1, 6.3] |
+| 3-4 | 2.0 [1.3, 2.8] |
+| 5-8 | 0.2 [0.1, 0.5] |
+<!-- end:plain_duration -->
+
+<!-- table:plain_occlusion -->
+clip, N = 1,000: miss rate (%) by occluded fraction, seeds pooled
+
+| occluded fraction | rate [95% interval] |
+|---|---|
+| 0 | 2.9 [2.2, 3.6] |
+| (0,0.15] | 8.1 [5.7, 11.3] |
+| (0.15,0.30] | 13.4 [11.3, 15.7] |
+| (0.30,0.50] | 21.3 [19.1, 23.5] |
+| (0.50,1] | 31.9 [28.2, 35.7] |
+
+window, N = 1,000: miss rate (%) by occluded fraction, seeds pooled
+
+| occluded fraction | rate [95% interval] |
+|---|---|
+| 0 | 1.1 [0.8, 1.6] |
+| (0,0.15] | 4.7 [2.8, 7.2] |
+| (0.15,0.30] | 4.8 [3.6, 6.4] |
+| (0.30,0.50] | 2.7 [1.9, 3.7] |
+| (0.50,1] | 2.7 [1.6, 4.3] |
+<!-- end:plain_occlusion -->
+
+The clip classifier misses more as the event gets shorter and as more frames are hidden: its miss rate grows from 2.9 percent when no frame is occluded to 31.9 percent when more than half of the frames are. The window detector stays between 1.1 and 4.8 percent in every occlusion bin, and its misses concentrate on the one-frame events (11.0 percent).
+
+### Risk control
+
+The window detector trained on 1,000 videos is calibrated on 40 percent of the pool and tested on the other 60 percent, 200 times for each alpha. The test risk is the share of test events that the certificate declares absent.
+
+<!-- table:conformal_risk -->
+| seed | alpha | test risk (%), mean and 5th to 95th | splits above alpha (%) | upper bound above alpha (%) | absent certified (%) | absent flagged (%) | absent undecided (%) | events detected (%) | events undecided (%) | certified, not determinable (%) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | 0.01 | 0.94 (0.34 to 1.75) | 38 | 85 | 37.9 | 7.2 | 54.8 | 93.9 | 5.2 | 0.00 |
+| 0 | 0.05 | 4.93 (3.50 to 6.47) | 46 | 86 | 39.0 | 0.4 | 60.7 | 71.6 | 23.5 | 0.00 |
+| 0 | 0.1 | 9.94 (7.99 to 11.96) | 48 | 86 | 39.0 | 0.1 | 60.9 | 56.8 | 33.3 | 0.00 |
+| 1 | 0.01 | 0.92 (0.34 to 1.65) | 39 | 86 | 36.4 | 12.9 | 50.7 | 96.0 | 3.1 | 0.00 |
+| 1 | 0.05 | 5.01 (3.43 to 6.64) | 50 | 88 | 38.8 | 1.3 | 59.9 | 76.8 | 18.2 | 0.00 |
+| 1 | 0.1 | 9.92 (7.91 to 11.99) | 43 | 86 | 39.0 | 0.4 | 60.7 | 61.1 | 28.9 | 0.00 |
+| 2 | 0.01 | 0.91 (0.34 to 1.65) | 36 | 86 | 37.6 | 6.4 | 56.0 | 92.1 | 7.0 | 0.00 |
+| 2 | 0.05 | 4.90 (3.42 to 6.51) | 42 | 83 | 38.9 | 0.6 | 60.5 | 73.8 | 21.3 | 0.00 |
+| 2 | 0.1 | 9.95 (7.76 to 12.39) | 44 | 87 | 39.0 | 0.0 | 60.9 | 59.9 | 30.1 | 0.00 |
+<!-- end:conformal_risk -->
+
+The mean risk is 0.91 to 0.94 percent at alpha 0.01, 4.90 to 5.01 percent at 0.05 and 9.92 to 9.95 percent at 0.10. A single split can still end above alpha: 36 to 50 percent of the 200 re-splits do, which a guarantee in expectation allows. The last column is 0.00 in every row, so the pixel rule never certified a video that the truth rule calls not determinable.
+
+![Test risk by alpha](results/risk_by_alpha.png)
+
+### Undecided clips
+
+At alpha 0.05 the certificate declares absent 38.8 to 39.0 percent of the absent test videos, flags 0.4 to 1.3 percent of them as happened and leaves 59.9 to 60.7 percent undecided. At alpha 0.10 the certified share is 39.0 percent in every seed, so a larger alpha adds nothing. The ceiling is the 39.1 percent of absent videos in the pool whose every window is observable by the pixel rule.
+
+<!-- table:pool -->
+| pool | value |
+|---|---|
+| videos | 4000 |
+| events | 1944 |
+| absent videos | 2056 |
+| events by duration, 1 / 2 / 3-4 / 5-8 | 239 / 229 / 507 / 969 |
+| absent by closest gap, 0-1 / 2-3 / 4-6 / 7+ | 448 / 445 / 689 / 474 |
+| videos by occluded fraction, 5 bins | 1817 / 297 / 653 / 810 / 423 |
+| every window observable (%) | 38.7 |
+| every window observable, events (%) | 38.3 |
+| every window observable, absent (%) | 39.1 |
+| determinable, absent (%) | 72.5 |
+| absent, observable by pixels but not determinable | 0 |
+| absent, determinable but not observable by pixels | 687 |
+<!-- end:pool -->
+
+Among the events, 71.6 to 76.8 percent are flagged as happened at alpha 0.05 and 18.2 to 23.5 percent are left undecided. The same procedure applied to the score of the clip classifier gives the same risk and a lower certified share when the model is trained on few videos.
+
+<!-- table:conformal_models -->
+| model | N | seeds | absent certified (%) | absent flagged (%) | absent undecided (%) | events detected (%) | test risk (%) |
+|---|---|---|---|---|---|---|---|
+| window | 100 | 3 | 34.2 | 24.4 | 41.4 | 88.2 | 4.94 |
+| window | 300 | 3 | 37.6 | 5.4 | 57.0 | 81.3 | 5.00 |
+| window | 1000 | 3 | 38.9 | 0.8 | 60.3 | 74.0 | 4.95 |
+| clip | 100 | 3 | 23.4 | 46.1 | 30.5 | 85.4 | 4.94 |
+| clip | 300 | 3 | 26.1 | 33.7 | 40.2 | 80.6 | 4.90 |
+| clip | 1000 | 3 | 37.0 | 4.7 | 58.3 | 73.5 | 4.93 |
+<!-- end:conformal_models -->
+
+With 100 labelled videos the clip classifier certifies 23.4 percent of the absent videos and flags 46.1 percent as happened, against 34.2 and 24.4 percent for the window detector. At N = 1,000 the certified shares are 37.0 and 38.9 percent.
+
+### Occlusion
+
+Only videos with no occluded frame are certified: 80.7 to 81.0 percent of the absent videos in that bin, and none in the other four. This follows from the rules, since a frame the pixel rule accepts is also observable under the truth rule.
+
+<!-- table:conformal_occlusion -->
+undecided share (%) at alpha = 0.05, by occluded fraction
+
+| seed | 0 | (0,0.15] | (0.15,0.30] | (0.30,0.50] | (0.50,1] | Spearman |
+|---|---|---|---|---|---|---|
+| 0 | 10.8 | 66.7 | 65.1 | 66.9 | 80.8 | 0.90 |
+| 1 | 10.9 | 64.0 | 61.3 | 61.2 | 71.1 | 0.60 |
+| 2 | 10.8 | 65.6 | 63.6 | 64.5 | 77.5 | 0.70 |
+
+flagged as happened (%), by occluded fraction
+
+| seed | 0 | (0,0.15] | (0.15,0.30] | (0.30,0.50] | (0.50,1] |
+|---|---|---|---|---|---|
+| 0 | 39.8 | 33.3 | 34.9 | 33.1 | 19.2 |
+| 1 | 39.8 | 36.0 | 38.7 | 38.8 | 28.9 |
+| 2 | 39.9 | 34.4 | 36.4 | 35.5 | 22.5 |
+
+absent videos certified (%), by occluded fraction
+
+| seed | 0 | (0,0.15] | (0.15,0.30] | (0.30,0.50] | (0.50,1] |
+|---|---|---|---|---|---|
+| 0 | 81.0 | 0.0 | 0.0 | 0.0 | 0.0 |
+| 1 | 80.7 | 0.0 | 0.0 | 0.0 | 0.0 |
+| 2 | 80.9 | 0.0 | 0.0 | 0.0 | 0.0 |
+<!-- end:conformal_occlusion -->
+
+The undecided share is 10.8 to 10.9 percent with no occluded frame, 61.2 to 66.9 percent in the next three bins and 71.1 to 80.8 percent above 0.50. It does not grow steadily: it jumps as soon as one frame is occluded and stays flat until the last bin, where fewer videos are flagged as happened (19.2 to 28.9 percent, against 33.1 to 39.9 percent in the other bins).
+
+![Decisions by occluded fraction](results/decisions_by_occlusion.png)
+
+### Duration and closest approach
+
+The risk by event duration is the share of events of that duration that the certificate declares absent, and the shortest safe duration is the shortest one from which every longer bin is at most alpha.
+
+<!-- table:conformal_duration -->
+| seed | alpha | 1 frames | 2 frames | 3-4 frames | 5-8 frames | shortest safe duration |
+|---|---|---|---|---|---|---|
+| 0 | 0.01 | 6.8 | 0.9 | 0.0 | 0.0 | 2 |
+| 0 | 0.05 | 26.2 | 8.5 | 1.9 | 0.5 | 3-4 |
+| 0 | 0.1 | 36.2 | 16.8 | 8.5 | 2.6 | 3-4 |
+| 1 | 0.01 | 6.6 | 0.9 | 0.0 | 0.0 | 2 |
+| 1 | 0.05 | 27.6 | 8.1 | 2.2 | 0.2 | 3-4 |
+| 1 | 0.1 | 35.5 | 21.4 | 8.9 | 1.5 | 3-4 |
+| 2 | 0.01 | 6.3 | 1.2 | 0.0 | 0.0 | 3-4 |
+| 2 | 0.05 | 28.2 | 7.5 | 2.1 | 0.0 | 3-4 |
+| 2 | 0.1 | 36.2 | 18.0 | 9.6 | 1.8 | 3-4 |
+<!-- end:conformal_duration -->
+
+At alpha 0.05 the one-frame bin has a risk of 26.2 to 28.2 percent and the two-frame bin 7.5 to 8.5 percent. Events of 3 to 4 frames stay at 1.9 to 2.2 percent and those of 5 to 8 frames at 0.0 to 0.5 percent. The shortest safe duration is 3 to 4 frames in all three seeds. Overall the guarantee covers the events as a whole, and the short ones use up most of the budget.
+
+The share of absent videos that are certified varies little with the closest approach of the sprites (alpha 0.05):
+
+<!-- table:conformal_gap -->
+| seed | 0-1 | 2-3 | 4-6 | 7+ |
+|---|---|---|---|---|
+| 0 | 42.9 | 38.0 | 36.4 | 39.8 |
+| 1 | 42.3 | 38.0 | 36.4 | 39.8 |
+| 2 | 42.8 | 38.0 | 36.4 | 39.8 |
+<!-- end:conformal_gap -->
+
+### Data efficiency
+
+A first-stage window detector trained on N labelled videos is calibrated at alpha 0.05 and certifies clips of 5,000 unlabelled videos. A second detector with the same seed and step budget trains on the N labelled videos plus every window of the certified videos as negatives. Both are scored on 2,000 test videos. The table gives means over three seeds, and the intervals come from a paired bootstrap over test videos and seeds.
+
+<!-- table:efficiency -->
+| N | window AUC without | with extras | difference [95% interval] | miss at 10% undecided (%), without to with | difference in points [95% interval] | extra videos | extras holding an event (%) | extra windows with contact |
+|---|---|---|---|---|---|---|---|---|
+| 100 | 0.8614 | 0.8280 | -0.0335 [-0.0563, -0.0141] | 0.4 to 5.5 | +5.1 [+3.1, +7.7] | 1002 | 12.12 | 415 |
+| 300 | 0.9326 | 0.9178 | -0.0148 [-0.0205, -0.0085] | 0.0 to 0.4 | +0.4 [+0.0, +1.0] | 1118 | 12.79 | 457 |
+| 1000 | 0.9723 | 0.9669 | -0.0054 [-0.0094, -0.0005] | 0.0 to 0.1 | +0.1 [+0.0, +0.3] | 1130 | 11.70 | 371 |
+<!-- end:efficiency -->
+
+The extra negatives lower the window AUC at every N: by 0.0335 at N = 100, the setting of H5, by 0.0148 at N = 300 and by 0.0054 at N = 1,000, and every interval lies below zero. At 10 percent undecided, the share of test events declared absent at N = 100 goes from 0.4 to 5.5 percent.
+
+The guarantee bounds the share of events that get certified. It says nothing about the share of events among the certified videos, and 11.70 to 12.79 percent of them hold an event. Between 371 and 457 of the extra windows contain contact and are labelled as negatives. The certified videos are also the ones that the first detector scores low and whose every window is observable, so most of them are easy negatives.
+
+The control repeats the N = 100 runs after removing the certified videos that hold an event. It uses the simulator labels, which a real pipeline does not have. The share column still counts the certified videos before the removal.
+
+<!-- table:efficiency_clean -->
+| N | window AUC without | with extras | difference [95% interval] | miss at 10% undecided (%), without to with | difference in points [95% interval] | extra videos | extras holding an event (%) | extra windows with contact |
+|---|---|---|---|---|---|---|---|---|
+| 100 | 0.8614 | 0.8773 | +0.0158 [+0.0045, +0.0285] | 0.4 to 0.9 | +0.6 [+0.0, +1.3] | 882 | 12.12 | 0 |
+<!-- end:efficiency_clean -->
+
+With those videos removed, the extras raise the window AUC by 0.0158 (interval from 0.0045 to 0.0285), a mean gain below the 0.02 of H5. The share of test events declared absent at 10 percent undecided still rises, from 0.4 to 0.9 percent. The loss in the main table therefore comes from the certified videos that hold an event, and the other extras give a small gain at N = 100. A stricter alpha would certify fewer such videos; it was not run.
+
+## What is in the repo
+
+- `src/absentcert/sim.py`: the seeded video generator and the exact labels. `geometry.py` holds the pixel gap table and the wall bounce, `canvas.py` the drawing, `observe.py` the two observability rules, `windows.py` the windows of 8 frames, `dataset.py` the video sets.
+- `src/absentcert/stats.py`: Clopper-Pearson intervals, the risk control threshold, the three-way decision, AUC and the paired bootstrap. `analysis.py` bins the results and runs the 200 re-splits, `verdicts.py` turns the tables into verdicts.
+- `src/absentcert/models.py`, `training.py` and `runs.py`: the network (65,109 parameters), the two training loops and the step budget of each run.
+- `scripts/`: `grid.sh` and `train.py` train the models, `evaluate.py` scores the pool, `calibrate.py` runs the re-splits, `efficiency.py` runs the data efficiency experiment, `report.py` prints and fills the tables, `figures.py` draws the figures, `mutants.py` applies hand-made faults to a copy of the code.
+- `docs/hypotheses.md`: the five hypotheses, committed before any evaluation script ran.
+- `results/`: the JSON files, the figures and the mutation check behind every number above.
+- `tests/`: hand-calculated expectations for the geometry, the rules, the threshold, the intervals and the report.
+
+## Reproduce
+
+```
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install -e ".[dev]"
+pytest -q
+WORK=/tmp/absentcert
+SIZES="100 300 1000" PYTHON=python sh scripts/grid.sh $WORK
+python scripts/evaluate.py --work $WORK --sizes 100 300 1000
+python scripts/calibrate.py --work $WORK --sizes 100 300 1000
+python scripts/efficiency.py all --work $WORK
+for s in 0 1 2; do python scripts/efficiency.py run --work $WORK --clean --n 100 --seed $s; done
+python scripts/efficiency.py aggregate --work $WORK --clean
+python scripts/figures.py
+python scripts/report.py --readme README.md
+python scripts/mutants.py
+```
+
+Videos are generated on the fly from a seed and are never written to disk; `$WORK` only holds weights and scores. The grid trains 18 models and the efficiency experiment 9 more, and the control 3 more. The seconds per run and the load average at the time are in `results/train/` and `results/efficiency/`.
+
+## Method notes
+
+**Videos.** Frames are stored as palette indices (background, red, blue, green, yellow, grey) and expanded to RGB when a network reads them, so a colour is matched exactly. The square has side 5 and the circle radius 3. Each sprite moves on a straight line that is folded between the walls, so a bounce is exact. A pair of paths is drawn by rejection sampling on the exact per-frame gap until the requested duration (1 to 8 contact frames in one run) or the requested closest approach (0 to 6 empty pixels, no contact) is met. Half of the videos hold the event, three quarters of the others are near misses and the rest keep the sprites at least 7 pixels apart. The grey occluder is absent from 35 percent of the videos, aimed at the middle contact frame or at the closest approach in 40 percent, and placed at random in 25 percent. It is shown for 3 or more frames, it is opaque and it is drawn last, so the grey pixels are exactly the occluder.
+
+**Labels.** The two sprites are in contact when their masks share a pixel. The gap is the Chebyshev distance between the closest pixels minus one, so 0 means touching without overlap; it is read from one 63 by 63 table built from the masks. The duration is the number of contact frames.
+
+**Two observability rules.** A frame is observable when the occluder covers less than 20 percent of the union of the two sprite bounding boxes, each grown by 2 pixels. Under the truth rule the boxes are the true ones, and a video is determinable when every frame whose gap is at most 4 pixels is observable. A video's occluded fraction is the share of its frames that the truth rule calls unobservable. The certificate uses the pixel rule: it sees colours only, takes the boxes of the visible red and blue pixels, and also needs both sprites visible and no grey pixel next to a sprite, because a half hidden sprite has a smaller visible box. A window is observable when all its frames are, and a video when all its windows are. Clip lengths are 16, 18, 20, 22 or 24 frames, so the windows tile the clip and this means every frame. A test checks on 300 videos that a frame the pixel rule accepts is also observable under the truth rule.
+
+**Models.** One network class serves both models: a 2 by 2 patch embedding, a per-frame 3 by 3 convolution, two 3 by 3 by 3 convolutions and a global max pool, 65,109 parameters. The clip classifier reads a whole clip and gets one label per video. The window detector reads windows of 8 frames with stride 2 and gets the exact label of each window (any contact frame inside); a clip's score is its largest window logit. So the window detector has localised labels that the clip classifier lacks, and the comparison is between two training recipes. Both use Adam with a cosine schedule from 0.002, class balanced batches (32 windows or 16 clips), and a fixed number of steps per N (600, 900 and 1,500 for N of 100, 300 and 1,000). Positive windows are drawn by video, so a one-frame event is as likely to be drawn as an eight-frame one.
+
+**Certificate.** A video is certified absent when its score is at most $\lambda$ and every window is observable by the pixel rule. A score above $\lambda$ means happened. Every other video is cannot conclude. The loss of a calibration event is 1 when the rule certifies it, which does not decrease with $\lambda$. Let $\hat R_n(\lambda)$ be the share of the $n$ calibration events that the rule certifies. The threshold is $\hat\lambda = \max\{\lambda : \tfrac{n}{n+1}\hat R_n(\lambda) + \tfrac{1}{n+1} \le \alpha\}$, the finite-sample rule of conformal risk control for a loss bounded by 1. The guarantee is $\mathbb{E}[\text{risk}] \le \alpha$ over the calibration draw and a new event, and a single draw can exceed $\alpha$.
+
+**Re-splits.** The pool of 4,000 videos is split 200 times: 40 percent of the videos calibrate (only their events are used) and 60 percent test. The same 200 splits are used for every model. The splits reuse one pool, so they are not independent draws.
+
+**Columns.** Test risk is the share of test events declared absent, with its mean and 5th to 95th percentile over the re-splits. "Splits above alpha" is the share of re-splits whose test risk is above alpha, and "upper bound above alpha" the share whose one-sided 95 percent Clopper-Pearson upper bound is. Absent certified, flagged and undecided are shares of the absent test videos. Events detected and events undecided are shares of the test events that end as happened or cannot conclude. "Certified, not determinable" is the share of the certified absent videos that the truth rule calls not determinable. Occluded fraction bins are 0, (0, 0.15], (0.15, 0.30], (0.30, 0.50] and (0.50, 1]; closest gap bins are 0 to 1, 2 to 3, 4 to 6 and 7 or more pixels. The H4 correlation uses the bins with at least 20 test videos on average.
+
+**Data efficiency.** A first-stage window detector trained on N labelled videos is calibrated at $\alpha = 0.05$ on 800 other labelled videos (the `calib` stream, whose labels are not counted in N). It certifies clips of 5,000 unlabelled videos, at most 3,000 of which are kept. A second detector with the same seed and step budget trains on the N labelled videos plus every window of the kept videos as negatives. Both detectors are scored on 2,000 test videos. The paired differences come with a bootstrap over test videos and seeds (2,000 replicates). "Miss at 10 percent undecided" is the share of test events declared absent at the largest threshold that leaves at most 10 percent of the test videos undecided. The control, added after the first N = 100 runs and noted in `docs/hypotheses.md`, repeats the N = 100 runs with the certified videos that hold an event removed. It reads the simulator labels, which no real pipeline has.
+
+**Mutation check.** `scripts/mutants.py` applies 25 hand-made faults, one at a time, to a copy of the code and runs the tests on the copy until one fails. The copy is run once without a fault first and has to pass. One test, which checks that each fault text occurs once in the source, reads the changed copy and is skipped. `results/mutants.txt` lists the failing test of each fault.
+
+## Limits
+
+- The videos are synthetic, with two sprites, one event type and one kind of occluder. The numbers describe this simulator.
+- The window detector gets the exact label of each window and the clip classifier one label per video, so the comparison mixes two decision rules with two amounts of supervision.
+- The pixel rule is much stricter than the truth rule: 687 of the 2,056 absent videos are determinable and can never be certified, because the certificate asks every window to be observable.
+- The guarantee is on the share of events declared absent, in expectation over the calibration draw. It does not bound the share of events among the certified videos, and the 200 re-splits reuse one pool, so they are not independent draws.
+- The efficiency experiment tests one way to use the certified videos: all their windows as negatives, with the same step budget. A smaller share of extras, a lower weight or a stricter alpha were not run. The 800 calibration videos of the first stage are labelled and are not counted in N. The control reads simulator labels, which no real pipeline has.
+- Three seeds per size and one network size; N = 3,000 was not trained. The pooled intervals count the three scores of each event as independent, so they are somewhat too narrow. The timings in `results/` were taken on a busy machine and say nothing about speed.
+
+## License
+
+Apache-2.0.
+
