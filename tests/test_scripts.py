@@ -1,10 +1,14 @@
 import importlib.util
+import os
+import subprocess
 import sys
 from pathlib import Path
 
 import numpy as np
 
 from absentcert.dataset import make_set
+from absentcert.models import count_parameters
+from absentcert.runs import SEEDS, load_net, run_name
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -80,3 +84,120 @@ def test_every_mutant_targets_exactly_one_place():
         text = (ROOT / "src" / "absentcert" / filename).read_text()
         assert text.count(old) == 1, name
         assert old != new, name
+
+
+# a stand-in interpreter: it records its arguments and saves the checkpoint
+FAKE_PYTHON = """#!/bin/sh
+echo "$*" >> "$FAKE_LOG"
+shift
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --kind) kind=$2 ;;
+    --n) n=$2 ;;
+    --seed) seed=$2 ;;
+    --work) work=$2 ;;
+  esac
+  shift
+done
+if [ -z "$FAKE_NO_CHECKPOINT" ]; then
+  mkdir -p "$work"
+  echo weights > "$work/${kind}_n${n}_s${seed}.pt"
+fi
+"""
+GRID_JOBS = [
+    (kind, n, seed) for seed in SEEDS for kind in ("window", "clip") for n in (100, 300)
+]
+
+
+def run_grid(tmp_path, work, **extra):
+    """Run grid.sh in a clone that already holds a training log of every model."""
+    clone = tmp_path / "clone"
+    (clone / "results" / "train").mkdir(parents=True, exist_ok=True)
+    for job in GRID_JOBS:
+        (clone / "results" / "train" / f"{run_name(*job)}.json").write_text("{}")
+    fake = tmp_path / "fake_python"
+    fake.write_text(FAKE_PYTHON)
+    fake.chmod(0o755)
+    log = tmp_path / "calls.log"
+    log.write_text("")
+    env = {key: value for key, value in os.environ.items() if key != "FORCE"}
+    env.update(PYTHON=str(fake), FAKE_LOG=str(log), SIZES="100 300")
+    env.update(extra)
+    done = subprocess.run(
+        ["sh", str(ROOT / "scripts" / "grid.sh"), str(work)],
+        cwd=clone,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    return done, log.read_text().splitlines()
+
+
+def save_checkpoints(work, jobs):
+    work.mkdir(exist_ok=True)
+    for job in jobs:
+        (work / f"{run_name(*job)}.pt").write_bytes(b"weights")
+
+
+def test_grid_trains_every_model_when_only_the_logs_are_there(tmp_path):
+    work = tmp_path / "work"
+    done, calls = run_grid(tmp_path, work)
+    assert done.returncode == 0, done.stderr
+    assert calls == [
+        f"scripts/train.py --kind {kind} --n {n} --seed {seed} --work {work}"
+        for kind, n, seed in GRID_JOBS
+    ]
+    saved = sorted(path.name for path in work.iterdir())
+    assert saved == sorted(f"{run_name(*job)}.pt" for job in GRID_JOBS)
+
+
+def test_grid_skips_the_models_that_have_a_checkpoint(tmp_path):
+    work = tmp_path / "work"
+    save_checkpoints(work, GRID_JOBS)
+    done, calls = run_grid(tmp_path, work)
+    assert done.returncode == 0, done.stderr
+    assert calls == []
+
+
+def test_grid_trains_again_a_model_whose_checkpoint_is_empty_or_missing(tmp_path):
+    work = tmp_path / "work"
+    save_checkpoints(work, GRID_JOBS)
+    (work / f"{run_name('clip', 100, 1)}.pt").write_bytes(b"")
+    (work / f"{run_name('window', 300, 2)}.pt").unlink()
+    done, calls = run_grid(tmp_path, work)
+    assert done.returncode == 0, done.stderr
+    assert calls == [
+        f"scripts/train.py --kind clip --n 100 --seed 1 --work {work}",
+        f"scripts/train.py --kind window --n 300 --seed 2 --work {work}",
+    ]
+
+
+def test_grid_force_trains_every_model_again(tmp_path):
+    work = tmp_path / "work"
+    save_checkpoints(work, GRID_JOBS)
+    done, calls = run_grid(tmp_path, work, FORCE="1")
+    assert done.returncode == 0, done.stderr
+    assert len(calls) == len(GRID_JOBS)
+
+
+def test_grid_fails_when_training_fails_or_leaves_no_checkpoint(tmp_path):
+    done, _ = run_grid(tmp_path, tmp_path / "first", PYTHON="false")
+    assert done.returncode != 0
+    done, calls = run_grid(tmp_path, tmp_path / "second", FAKE_NO_CHECKPOINT="1")
+    assert done.returncode != 0
+    assert "no checkpoint" in done.stderr
+    assert len(calls) == 1
+
+
+def test_train_script_saves_the_checkpoint_that_load_net_reads(tmp_path, monkeypatch):
+    train = load_script("train")
+    work, logs = tmp_path / "work", tmp_path / "logs"
+    argv = ["--kind", "window", "--n", "8", "--seed", "0", "--steps", "2"]
+    argv += ["--work", str(work), "--out", str(logs)]
+    monkeypatch.setattr(sys, "argv", ["train.py", *argv])
+    monkeypatch.setattr(train.torch, "set_num_threads", lambda count: None)
+    train.main()
+    assert [path.name for path in work.iterdir()] == [f"{run_name('window', 8, 0)}.pt"]
+    assert count_parameters(load_net(work, "window", 8, 0)) == 65109
+    assert (logs / f"{run_name('window', 8, 0)}.json").exists()

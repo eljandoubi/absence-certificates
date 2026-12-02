@@ -33,7 +33,11 @@ def main() -> None:
     seconds = time.time() - started
     name = run_name(args.kind, args.n, args.seed)
     args.work.mkdir(parents=True, exist_ok=True)
-    torch.save(net.state_dict(), args.work / f"{name}.pt")
+    checkpoint = args.work / f"{name}.pt"
+    # saved under another name first: a stopped run leaves no half-written checkpoint
+    partial = checkpoint.with_name(f"{checkpoint.name}.partial")
+    torch.save(net.state_dict(), partial)
+    partial.replace(checkpoint)
     args.out.mkdir(parents=True, exist_ok=True)
     log = {
         "kind": args.kind,
