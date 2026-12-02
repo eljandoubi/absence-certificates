@@ -1,0 +1,28 @@
+{
+ "n": 100,
+ "labelled": {
+  "0": {
+   "positive_windows": 216,
+   "positive_windows_with_grey": 131,
+   "negative_windows": 470,
+   "negative_windows_with_grey": 203
+  },
+  "1": {
+   "positive_windows": 162,
+   "positive_windows_with_grey": 81,
+   "negative_windows": 553,
+   "negative_windows_with_grey": 301
+  },
+  "2": {
+   "positive_windows": 300,
+   "positive_windows_with_grey": 173,
+   "negative_windows": 419,
+   "negative_windows_with_grey": 206
+  }
+ },
+ "unlabelled_accepted": {
+  "videos": 1984,
+  "windows": 13918,
+  "windows_with_grey": 1045
+ }
+}

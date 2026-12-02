@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from absentcert.canvas import GREY
 from absentcert.dataset import make_set, window_table
 from absentcert.models import count_parameters
 from absentcert.runs import SEEDS, load_net, run_name
@@ -696,3 +697,44 @@ def test_calibrate_reads_which_pool_videos_are_observable(
     # certified and no event is, and nothing is certified when none is observable
     assert row["absent_certified"] == certified
     assert row["risk_mean"] == 0.0
+
+
+def grey_by_window(videos):
+    """Whether a grey pixel shows in each window, by a plain loop over the frames."""
+    video_idx, starts, _ = window_table(videos)
+    return np.array(
+        [
+            bool((videos.frames[i, s : s + 8] == GREY).any())
+            for i, s in zip(video_idx, starts, strict=True)
+        ]
+    )
+
+
+def test_grey_windows_script_counts_the_labelled_and_the_accepted_windows(
+    tmp_path, monkeypatch
+):
+    script = load_script("grey_windows")
+    monkeypatch.setattr(script, "UNLABELLED", 40)
+    monkeypatch.setattr(script, "CHUNK", 20)
+    argv = ["grey_windows.py", "--n", "20", "--out", str(tmp_path)]
+    monkeypatch.setattr(sys, "argv", argv)
+    script.main()
+    study = json.loads((tmp_path / "grey_windows.json").read_text())
+    assert study["n"] == 20
+    for seed in SEEDS:
+        videos = make_set(f"train{seed}", 20)
+        contact, grey = window_table(videos)[2], grey_by_window(videos)
+        assert study["labelled"][str(seed)] == {
+            "positive_windows": int(contact.sum()),
+            "positive_windows_with_grey": int((contact & grey).sum()),
+            "negative_windows": int((~contact).sum()),
+            "negative_windows_with_grey": int((~contact & grey).sum()),
+        }
+    chunks = [make_set("unlabelled", 20, start) for start in (0, 20)]
+    accepted = [chunk.take(chunk.observable) for chunk in chunks]
+    assert sum(len(a) for a in accepted) > 0
+    assert study["unlabelled_accepted"] == {
+        "videos": sum(len(a) for a in accepted),
+        "windows": sum(len(grey_by_window(a)) for a in accepted),
+        "windows_with_grey": sum(int(grey_by_window(a).sum()) for a in accepted),
+    }

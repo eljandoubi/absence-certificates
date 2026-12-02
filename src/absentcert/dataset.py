@@ -4,7 +4,7 @@ from dataclasses import dataclass, fields
 
 import numpy as np
 
-from .canvas import H, W
+from .canvas import GREY, H, W
 from .sim import MAX_FRAMES, MAX_VIDEOS, make_video, video_rng
 from .windows import WINDOW, window_any, window_starts
 
@@ -91,6 +91,16 @@ def window_table(videos: VideoSet):
         starts.append(s)
         labels.append(window_any(videos.contact[i], s))
     return np.concatenate(video_idx), np.concatenate(starts), np.concatenate(labels)
+
+
+def window_grey(videos: VideoSet) -> np.ndarray:
+    """Whether each window shows a grey pixel, in the order of window_table."""
+    video_idx, starts, _ = window_table(videos)
+    grey = (videos.frames == GREY).any(axis=(2, 3))
+    shown = [
+        grey[i, s : s + WINDOW].any() for i, s in zip(video_idx, starts, strict=True)
+    ]
+    return np.array(shown, dtype=bool)
 
 
 def cut_windows(videos: VideoSet, video_idx, starts) -> np.ndarray:

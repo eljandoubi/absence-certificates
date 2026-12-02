@@ -247,7 +247,7 @@ The control repeats the N = 100 runs after removing the certified videos that ho
 | 100 | 0.8614 | 0.8773 | +0.0158 [+0.0045, +0.0285] | 0.4 to 0.9 | +0.6 [+0.0, +1.3] | 882 | 12.12 | 0 |
 <!-- end:efficiency_clean -->
 
-With those videos removed, the extras raise the window AUC by 0.0158 (interval from 0.0045 to 0.0285), a mean gain below the 0.02 of H5. The share of test events declared absent at 10 percent undecided still rises, from 0.4 to 0.9 percent. This is consistent with the certified videos that hold an event contributing to the loss in the main table, but the control changes more than that. It also makes the set of extras smaller and changes its composition: the table gives the videos and the windows of both runs, and the windows with contact, which the main runs label as negatives, are all gone.
+With those videos removed, the extras raise the window AUC by 0.0158 (interval from 0.0045 to 0.0285), a mean gain below the 0.02 of H5. The share of test events declared absent at 10 percent undecided still rises, from 0.4 to 0.9 percent. This is consistent with the certified videos that hold an event contributing to the loss in the main table, but the control changes more than that. It also makes the set of extras smaller and changes its composition: the table gives the videos and the windows of both runs, and the windows with contact, which the main runs label as negatives, are all gone. The extras also differ from the labelled videos in the occluder. Grey shows in 7.5 percent of the windows of the unlabelled videos that the pixel rule accepts, which is the pool the extras come from, and in 50.0 to 60.6 percent of the positive windows of the labelled videos at N = 100. The second detector can use that as a cue for contact.
 
 <!-- table:efficiency_extras -->
 | seed | extra videos, main | extra videos, control | extra windows, main | extra windows, control | windows with contact, main | windows with contact, control |
@@ -264,7 +264,7 @@ A control that removes the same number of videos at random, instead of the ones 
 - `src/absentcert/sim.py`: the seeded video generator and the exact labels. `geometry.py` holds the pixel gap table and the wall bounce, `canvas.py` the drawing, `observe.py` the two observability rules, `windows.py` the windows of 8 frames, `dataset.py` the video sets.
 - `src/absentcert/stats.py`: Clopper-Pearson intervals, the risk control threshold, the three-way decision, AUC, the paired bootstrap and the rate with an event-resampling interval. `analysis.py` bins the results and runs the 200 re-splits, `verdicts.py` turns the tables into verdicts.
 - `src/absentcert/models.py`, `training.py` and `runs.py`: the network (65,109 parameters), the two training loops and the step budget of each run.
-- `scripts/`: `grid.sh` and `train.py` train the models, `evaluate.py` scores the pool, `pooled_intervals.py` gives the intervals of the pooled miss rates, `calibrate.py` runs the re-splits, `efficiency.py` runs the data efficiency experiment, `report.py` prints and fills the tables, `figures.py` draws the figures, `mutants.py` applies hand-made faults to a copy of the code.
+- `scripts/`: `grid.sh` and `train.py` train the models, `evaluate.py` scores the pool, `pooled_intervals.py` gives the intervals of the pooled miss rates, `calibrate.py` runs the re-splits, `efficiency.py` runs the data efficiency experiment, `grey_windows.py` counts the windows that show a grey pixel, `report.py` prints and fills the tables, `figures.py` draws the figures, `mutants.py` applies hand-made faults to a copy of the code.
 - `docs/hypotheses.md`: the five hypotheses, committed before any evaluation script ran.
 - `results/`: the JSON files, the figures and the mutation check behind every number above.
 - `tests/`: hand-calculated expectations for the geometry, the rules, the threshold, the intervals and the report, and tests of when the scripts run a job, skip it or stop.
@@ -283,6 +283,7 @@ python scripts/pooled_intervals.py --work $WORK
 python scripts/efficiency.py all --work $WORK
 for s in 0 1 2; do python scripts/efficiency.py run --work $WORK --clean --n 100 --seed $s; done
 python scripts/efficiency.py aggregate --work $WORK --clean
+python scripts/grey_windows.py
 python scripts/figures.py
 python scripts/report.py --readme README.md
 python scripts/mutants.py
