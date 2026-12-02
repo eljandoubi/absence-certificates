@@ -402,6 +402,42 @@ def test_a_run_logs_its_extras_and_the_events_among_them(tmp_path, monkeypatch, 
     assert trained == [(8 + log["extras_used"], 8)]
 
 
+def test_certify_pool_keeps_the_observable_videos_scoring_at_most_lambda(monkeypatch):
+    efficiency = load_script("efficiency")
+    monkeypatch.setattr(efficiency, "UNLABELLED", 80)
+    monkeypatch.setattr(efficiency, "CHUNK", 40)
+    monkeypatch.setattr(efficiency, "window_logits", alternating_scores)
+    extras, seen, certified, holding = efficiency.certify_pool(None, 0.0)
+    chunks = [make_set("unlabelled", 40, start) for start in (0, 40)]
+    low = np.arange(40) % 2 == 0
+    for chunk in chunks:  # every pair of low or high score and observable or not
+        assert (low & chunk.observable).any()
+        assert (low & ~chunk.observable).any()
+        assert (~low & chunk.observable).any()
+        assert (~low & ~chunk.observable).any()
+    kept = [chunk.take(low & chunk.observable) for chunk in chunks]
+    assert seen == 80
+    assert certified == sum(len(k) for k in kept)
+    assert holding == sum(int(k.happened.sum()) for k in kept)
+    assert np.array_equal(extras.frames, np.concatenate([k.frames for k in kept]))
+
+
+def test_certify_pool_keeps_at_most_the_cap_but_counts_every_certified_video(
+    monkeypatch,
+):
+    efficiency = load_script("efficiency")
+    monkeypatch.setattr(efficiency, "UNLABELLED", 80)
+    monkeypatch.setattr(efficiency, "CHUNK", 40)
+    monkeypatch.setattr(efficiency, "EXTRA_CAP", 3)
+    monkeypatch.setattr(efficiency, "window_logits", alternating_scores)
+    extras, _, certified, _ = efficiency.certify_pool(None, 0.0)
+    first = make_set("unlabelled", 40, 0)
+    first_kept = np.flatnonzero((np.arange(40) % 2 == 0) & first.observable)
+    assert len(first_kept) > 3
+    assert certified > 3
+    assert np.array_equal(extras.frames, first.take(first_kept[:3]).frames)
+
+
 def write_json(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data))
@@ -607,3 +643,35 @@ def test_calibrate_stops_without_scores_and_keeps_the_results(tmp_path, monkeypa
         calibrate.main()
     assert stop.value.code
     assert study.read_text() == '{"window_n100_s0":{}}\n'
+
+
+@pytest.mark.parametrize(("observable", "certified"), [(False, 0.0), (True, 1.0)])
+def test_calibrate_reads_which_pool_videos_are_observable(
+    tmp_path, monkeypatch, observable, certified
+):
+    calibrate = load_script("calibrate")
+    work, out = tmp_path / "work", tmp_path / "out"
+    work.mkdir()
+    happened = np.arange(200) % 2 == 0
+    labels = {
+        "happened": happened,
+        "duration": np.where(happened, 3, 0),
+        "gap_min": np.where(happened, -1, 5),
+        "determinable": np.ones(200, dtype=bool),
+        "occluded_fraction": np.zeros(200),
+        "observable": np.full(200, observable),
+    }
+    np.savez(work / "pool_labels.npz", **labels)
+    video = np.where(happened, 1.0, -1.0)
+    np.savez(work / f"scores_{run_name('window', 100, 0)}.npz", video=video)
+    argv = ["calibrate.py", "--work", str(work), "--out", str(out)]
+    argv += ["--kinds", "window", "--sizes", "100", "--reps", "5"]
+    monkeypatch.setattr(sys, "argv", argv)
+    calibrate.main()
+    study = json.loads((out / "conformal.json").read_text())
+    assert list(study) == ["window_n100_s0"]
+    row = study["window_n100_s0"]["0.05"]
+    # events score above every absent video, so every observable absent video is
+    # certified and no event is, and nothing is certified when none is observable
+    assert row["absent_certified"] == certified
+    assert row["risk_mean"] == 0.0
