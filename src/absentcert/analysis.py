@@ -175,10 +175,10 @@ def evaluate_split(decision, labels: dict, test) -> dict:
 
 
 def shortest_safe_duration(mean_risk, alpha: float):
-    """Shortest bin from which every longer bin has a mean risk of at most alpha."""
+    """Shortest bin from which every longer bin is measured and at most alpha."""
     safe = None
     for i in reversed(range(len(mean_risk))):
-        if mean_risk[i] > alpha:
+        if not mean_risk[i] <= alpha:  # an unmeasured (nan) bin is not safe
             break
         safe = DURATION_LABELS[i]
     return safe
@@ -207,9 +207,10 @@ def summarise(rows: list, alpha: float) -> dict:
         np.array([r["risk_by_duration"] for r in rows], dtype=float)
     )
     duration_mean = by_duration.mean(axis=0).filled(np.nan)
-    # sd over the re-splits / sqrt(reps): the error of the re-split average on this
-    # pool and this model, not a sampling error of the risk on new data
-    duration_se = by_duration.std(axis=0, ddof=1).filled(np.nan) / np.sqrt(reps)
+    # sd over the re-splits that measure the bin / sqrt(their number): the error of
+    # the re-split average on this pool and this model, not a sampling error
+    duration_se = by_duration.std(axis=0, ddof=1) / np.sqrt(by_duration.count(axis=0))
+    duration_se = duration_se.filled(np.nan)
     undecided = np.array(_mean(rows, "undecided_by_occlusion"))
     videos = np.array(_mean(rows, "videos_by_occlusion"))
     finite = np.isfinite(lam)

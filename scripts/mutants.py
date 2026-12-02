@@ -143,8 +143,8 @@ MUTANTS = [
     (
         "equal risk is not safe",
         "analysis.py",
-        "if mean_risk[i] > alpha:",
-        "if mean_risk[i] >= alpha:",
+        "if not mean_risk[i] <= alpha:",
+        "if not mean_risk[i] < alpha:",
     ),
     (
         "grid trusts the training log",

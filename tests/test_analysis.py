@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 import pytest
 
@@ -14,6 +16,7 @@ from absentcert.analysis import (
     rate,
     resplit_study,
     shortest_safe_duration,
+    summarise,
     to_jsonable,
 )
 from absentcert.stats import CANNOT_CONCLUDE, CERTIFIED_ABSENT, HAPPENED
@@ -182,6 +185,65 @@ def test_shortest_safe_duration_needs_every_longer_bin_to_be_safe():
     assert shortest_safe_duration([0.01, 0.01, 0.01, 0.01], 0.05) == "1"
     assert shortest_safe_duration([0.05, 0.05, 0.05, 0.05], 0.05) == "1"
     assert shortest_safe_duration([0.01, 0.01, 0.01, 0.3], 0.05) is None
+
+
+def test_an_unmeasured_duration_bin_is_never_safe():
+    nan = float("nan")
+    assert shortest_safe_duration([0.2, 0.08, 0.03, nan], 0.05) is None
+    assert shortest_safe_duration([0.2, 0.08, nan, 0.01], 0.05) == "5-8"
+    assert shortest_safe_duration([nan, 0.01, 0.01, 0.01], 0.05) == "2"
+    assert shortest_safe_duration([nan] * 4, 0.05) is None
+
+
+def resplit_rows(risk_by_duration):
+    """Re-split rows with every key that summarise reads, and the given bin risks."""
+    return [
+        {
+            "risk": 0.05,
+            "upper_bound": 0.1,
+            "lambda": 0.5,
+            "risk_by_duration": risks,
+            "undecided_by_occlusion": [0.1, 0.2, 0.3, 0.4, 0.5],
+            "videos_by_occlusion": [100] * 5,
+            "flagged_by_occlusion": [0.2] * 5,
+            "certified_by_occlusion": [0.3] * 5,
+            "certified_by_gap": [0.4] * 4,
+            "absent_certified": 0.3,
+            "absent_flagged": 0.2,
+            "absent_undecided": 0.5,
+            "event_detected": 0.6,
+            "event_undecided": 0.3,
+            "certified_not_determinable": 0.0,
+        }
+        for risks in risk_by_duration
+    ]
+
+
+def test_duration_standard_error_is_the_sd_over_re_splits_over_their_root():
+    rows = resplit_rows([[v, 0.0, 0.0, 0.0] for v in (0.1, 0.2, 0.3, 0.4)])
+    cell = summarise(rows, 0.05)["risk_by_duration"]["1"]
+    # the four values have mean 0.25 and variance 0.05 / 3
+    assert cell["mean"] == pytest.approx(0.25)
+    assert cell["resplit_mc_se"] == pytest.approx(np.sqrt(0.05 / 3) / np.sqrt(4))
+
+
+def test_duration_standard_error_counts_the_re_splits_that_measure_the_bin():
+    nan = float("nan")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        rows = resplit_rows([[0.0, 0.0, 0.0, v] for v in (nan, 0.1, nan, 0.3)])
+        two = summarise(rows, 0.05)["risk_by_duration"]["5-8"]
+        one = summarise(resplit_rows([[0.0] * 3 + [v] for v in (nan, 0.1, nan)]), 0.05)
+        none = summarise(resplit_rows([[0.0, 0.0, 0.0, nan]] * 3), 0.05)
+    # the values 0.1 and 0.3 have mean 0.2 and variance 0.02, so the error is
+    # sqrt(0.02 / 2) = 0.1, not sqrt(0.02 / 4) as with every re-split counted
+    assert two["mean"] == pytest.approx(0.2)
+    assert two["resplit_mc_se"] == pytest.approx(0.1)
+    assert one["risk_by_duration"]["5-8"]["mean"] == pytest.approx(0.1)
+    assert np.isnan(one["risk_by_duration"]["5-8"]["resplit_mc_se"])
+    assert np.isnan(none["risk_by_duration"]["5-8"]["mean"])
+    assert np.isnan(none["risk_by_duration"]["5-8"]["resplit_mc_se"])
+    assert none["shortest_safe_duration"] is None
 
 
 def test_occlusion_spearman_drops_small_bins():
