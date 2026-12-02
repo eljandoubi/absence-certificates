@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import re
 from itertools import product
 from pathlib import Path
 
@@ -395,16 +396,35 @@ SECTIONS = {
 }
 
 
+def fill_readme(readme: Path, sections: dict) -> None:
+    """Replace the text between <!-- table:NAME --> and <!-- end:NAME --> markers."""
+    text = readme.read_text()
+    for name, body in sections.items():
+        pattern = re.compile(
+            rf"(<!-- table:{name} -->\n).*?(<!-- end:{name} -->)", re.S
+        )
+        text = pattern.sub(lambda m, body=body: f"{m[1]}{body}\n{m[2]}", text)
+    readme.write_text(text)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--results", type=Path, default=Path("results"))
     parser.add_argument("--section", choices=list(SECTIONS))
+    parser.add_argument(
+        "--readme", type=Path, help="fill the marked tables of this file"
+    )
     args = parser.parse_args()
-    for name, build in SECTIONS.items():
-        if args.section in (None, name):
-            print(f"## {name}\n")
-            print(build(args.results))
-            print()
+    built = {
+        name: build(args.results)
+        for name, build in SECTIONS.items()
+        if args.section in (None, name)
+    }
+    if args.readme:
+        fill_readme(args.readme, built)
+        return
+    for name, body in built.items():
+        print(f"## {name}\n\n{body}\n")
 
 
 if __name__ == "__main__":
