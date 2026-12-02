@@ -57,6 +57,8 @@ def conformal_threshold(scores, observable, alpha: float) -> float:
 
 def decide(scores, observable, lam: float) -> np.ndarray:
     """Happened above lambda; otherwise certified absent if observable, else unknown."""
+    if lam == -np.inf:  # too few calibration events to set a threshold: no decision
+        return np.full(np.shape(scores), CANNOT_CONCLUDE)
     quiet = np.where(observable, CERTIFIED_ABSENT, CANNOT_CONCLUDE)
     return np.where(np.asarray(scores) <= lam, quiet, HAPPENED)
 

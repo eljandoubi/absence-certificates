@@ -91,6 +91,18 @@ def test_three_way_decision_on_hand_made_scores():
     ]
 
 
+def test_decision_at_the_two_infinite_thresholds():
+    scores = np.array([0.1, 0.5, 0.2])
+    observable = np.array([True, False, True])
+    assert decide(scores, observable, np.inf).tolist() == [
+        CERTIFIED_ABSENT,
+        CANNOT_CONCLUDE,
+        CERTIFIED_ABSENT,
+    ]
+    # no threshold could be set: nothing is certified and nothing is flagged
+    assert decide(scores, observable, -np.inf).tolist() == [CANNOT_CONCLUDE] * 3
+
+
 def test_auc_on_hand_computed_cases():
     assert auc([0.1, 0.4, 0.35, 0.8], [0, 0, 1, 1]) == 0.75
     assert auc([1, 1, 1, 1], [0, 1, 0, 1]) == 0.5
