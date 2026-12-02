@@ -110,7 +110,7 @@ def mean_rate(cells: list, key: str, label: str) -> float:
     return float(np.mean([c[key][label]["rate"] for c in cells]))
 
 
-def section_plain(results: Path) -> str:
+def plain_blocks(results: Path) -> dict:
     plain = load(results / "plain_classifier.json")
     headers = [
         "model",
@@ -141,7 +141,7 @@ def section_plain(results: Path) -> str:
                 pct(np.mean([c["false_presence"]["rate"] for c in cells])),
             )
         )
-    out = [table(headers, rows)]
+    blocks = {"models": table(headers, rows), "duration": "", "occlusion": ""}
     for kind in ("clip", "window"):
         if not names_present(plain, kind, 1000):
             continue
@@ -153,15 +153,17 @@ def section_plain(results: Path) -> str:
             (b, pooled(plain, kind, 1000, "false_absence_by_occlusion", b))
             for b in OCCLUSION_LABELS
         ]
-        out.append(
+        blocks["duration"] += (
             f"{kind}, N = 1,000: miss rate (%) by duration, seeds pooled\n\n"
             + table(["frames", "rate [95% interval]"], by_duration)
+            + "\n\n"
         )
-        out.append(
+        blocks["occlusion"] += (
             f"{kind}, N = 1,000: miss rate (%) by occluded fraction, seeds pooled\n\n"
             + table(["occluded fraction", "rate [95% interval]"], by_occlusion)
+            + "\n\n"
         )
-    return "\n\n".join(out)
+    return {name: text.strip() for name, text in blocks.items()}
 
 
 def seed_rows(conformal: dict, key: str, cells) -> list:
@@ -174,7 +176,7 @@ def seed_rows(conformal: dict, key: str, cells) -> list:
     return rows
 
 
-def section_conformal(results: Path) -> str:
+def conformal_blocks(results: Path) -> dict:
     conformal = load(results / "conformal.json")
     risk = seed_rows(
         conformal,
@@ -266,40 +268,35 @@ def section_conformal(results: Path) -> str:
                     )
                 )
             )
-    return "\n\n".join(
-        [
-            table(risk_headers, risk),
-            "risk by event duration (%), mean over the re-splits\n\n"
-            + table(
-                ["seed", "alpha"]
-                + [f"{b} frames" for b in DURATION_LABELS]
-                + ["shortest safe duration"],
-                duration,
-            ),
-            "undecided share (%) at alpha = 0.05, by occluded fraction\n\n"
-            + table(["seed"] + list(OCCLUSION_LABELS) + ["Spearman"], occlusion),
-            "absent videos certified absent (%) at alpha = 0.05, by occlusion\n\n"
-            + table(["seed"] + list(OCCLUSION_LABELS), certified),
-            "videos flagged as happened (%) at alpha = 0.05, by occlusion\n\n"
-            + table(["seed"] + list(OCCLUSION_LABELS), flagged),
-            "absent videos certified absent (%) at alpha = 0.05, by closest gap\n\n"
-            + table(["seed"] + list(GAP_LABELS), by_gap),
-            "alpha = 0.05, mean over seeds, by model\n\n"
-            + table(
-                [
-                    "model",
-                    "N",
-                    "seeds",
-                    "absent certified (%)",
-                    "absent flagged (%)",
-                    "absent undecided (%)",
-                    "events detected (%)",
-                    "test risk (%)",
-                ],
-                by_model,
-            ),
-        ]
-    )
+    return {
+        "risk": table(risk_headers, risk),
+        "duration": table(
+            ["seed", "alpha"]
+            + [f"{b} frames" for b in DURATION_LABELS]
+            + ["shortest safe duration"],
+            duration,
+        ),
+        "occlusion": "undecided share (%) at alpha = 0.05, by occluded fraction\n\n"
+        + table(["seed"] + list(OCCLUSION_LABELS) + ["Spearman"], occlusion)
+        + "\n\nflagged as happened (%), by occluded fraction\n\n"
+        + table(["seed"] + list(OCCLUSION_LABELS), flagged)
+        + "\n\nabsent videos certified (%), by occluded fraction\n\n"
+        + table(["seed"] + list(OCCLUSION_LABELS), certified),
+        "gap": table(["seed"] + list(GAP_LABELS), by_gap),
+        "models": table(
+            [
+                "model",
+                "N",
+                "seeds",
+                "absent certified (%)",
+                "absent flagged (%)",
+                "absent undecided (%)",
+                "events detected (%)",
+                "test risk (%)",
+            ],
+            by_model,
+        ),
+    }
 
 
 def section_efficiency(results: Path) -> str:
@@ -398,8 +395,14 @@ def section_verdicts(results: Path) -> str:
 SECTIONS = {
     "pool": section_pool,
     "training": section_training,
-    "plain": section_plain,
-    "conformal": section_conformal,
+    "plain": lambda r: plain_blocks(r)["models"],
+    "plain_duration": lambda r: plain_blocks(r)["duration"],
+    "plain_occlusion": lambda r: plain_blocks(r)["occlusion"],
+    "conformal_risk": lambda r: conformal_blocks(r)["risk"],
+    "conformal_duration": lambda r: conformal_blocks(r)["duration"],
+    "conformal_occlusion": lambda r: conformal_blocks(r)["occlusion"],
+    "conformal_gap": lambda r: conformal_blocks(r)["gap"],
+    "conformal_models": lambda r: conformal_blocks(r)["models"],
     "efficiency": section_efficiency,
     "verdicts": section_verdicts,
 }
