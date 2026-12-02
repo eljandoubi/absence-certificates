@@ -59,6 +59,14 @@ def test_hidden_sprites_far_apart_leave_the_video_determinable():
     assert video.occluded_fraction == 0.25
 
 
+@pytest.mark.parametrize(("blue_col", "determinable"), [(20, False), (21, True)])
+def test_a_gap_of_four_pixels_is_near_and_five_is_not(blue_col, determinable):
+    occluder = Occluder(6, 6, 9, 9, 4, 8)
+    video = build_video(*static_pair(16, blue=(10, blue_col)), occluder=occluder)
+    assert video.gap_min == blue_col - 16
+    assert video.determinable == determinable
+
+
 def test_draw_order_puts_the_square_over_the_circle_and_grey_over_all():
     red, blue = static_pair(16, blue=(10, 15))
     green = Sprite(np.tile(np.array([20, 20]), (16, 1)), GREEN_MASK, GREEN)
@@ -102,11 +110,11 @@ def test_clip_lengths_and_label_balance(videos):
     assert 0.4 < share < 0.6
 
 
-def test_every_duration_and_every_near_miss_gap_is_generated(videos):
-    durations = {v.duration for v in videos if v.happened}
-    gaps = {v.gap_min for v in videos if not v.happened}
-    assert durations == set(range(1, 9))
-    assert set(range(7)) <= gaps
+def test_durations_and_near_miss_gaps_are_spread_over_their_targets(videos):
+    durations = [v.duration for v in videos if v.happened]
+    gaps = [v.gap_min for v in videos if not v.happened and v.gap_min <= 6]
+    assert (np.bincount(durations, minlength=9)[1:] >= 6).all()
+    assert (np.bincount(gaps, minlength=7) >= 6).all()
 
 
 def test_events_are_one_contiguous_run(videos):

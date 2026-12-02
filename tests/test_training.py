@@ -29,10 +29,13 @@ def test_sampler_is_balanced_and_draws_positives_by_video():
 def test_extra_videos_are_negative_whatever_the_simulator_says():
     videos = make_set("val", 30)
     _, _, truth = training_windows(videos)
-    video_idx, _, labels = training_windows(videos, n_labelled=10)
-    assert np.array_equal(labels[video_idx < 10], truth[video_idx < 10])
-    assert not labels[video_idx >= 10].any()
-    assert truth[video_idx >= 10].any()
+    first_event = int(np.flatnonzero(videos.happened[5:])[0]) + 5
+    video_idx, _, labels = training_windows(videos, n_labelled=first_event)
+    assert np.array_equal(
+        labels[video_idx < first_event], truth[video_idx < first_event]
+    )
+    assert not labels[video_idx >= first_event].any()
+    assert truth[video_idx >= first_event].any()
 
 
 def test_window_training_is_deterministic_for_a_seed():

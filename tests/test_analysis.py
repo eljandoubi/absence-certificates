@@ -99,6 +99,9 @@ def test_evaluate_split_on_hand_made_decisions():
     assert np.isnan(out["risk_by_duration"][2])
     assert out["risk_by_duration"][3] == 0.0
     assert out["videos_by_occlusion"] == [4, 0, 1, 1, 0]
+    assert out["flagged_by_occlusion"][0] == 0.25
+    assert out["flagged_by_occlusion"][2] == 1.0
+    assert out["flagged_by_occlusion"][3] == 0.0
     assert out["certified_by_gap"][0] == 1.0
     assert out["certified_by_gap"][1] == 0.0
 
@@ -108,6 +111,7 @@ def test_shortest_safe_duration_needs_every_longer_bin_to_be_safe():
     assert shortest_safe_duration([0.2, 0.04, 0.03, 0.01], 0.05) == "2"
     assert shortest_safe_duration([0.01, 0.2, 0.01, 0.01], 0.05) == "3-4"
     assert shortest_safe_duration([0.01, 0.01, 0.01, 0.01], 0.05) == "1"
+    assert shortest_safe_duration([0.05, 0.05, 0.05, 0.05], 0.05) == "1"
     assert shortest_safe_duration([0.01, 0.01, 0.01, 0.3], 0.05) is None
 
 

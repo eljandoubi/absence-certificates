@@ -68,6 +68,12 @@ def test_clipping_at_the_border_changes_the_area():
     assert not truth(red, blue, [(0, 6, 0, 4)])
 
 
+def test_exactly_twenty_percent_is_not_observable():
+    red, blue = (2, 2), (20, 20)
+    assert not truth(red, blue, [(0, 3, 0, 6), (4, 4, 0, 5)])
+    assert truth(red, blue, [(0, 3, 0, 6), (4, 4, 0, 4)])
+
+
 def test_pixel_rule_agrees_when_everything_is_visible_or_hidden():
     red, blue = (10, 10), (10, 20)
     clear = paint(red, blue, [])
