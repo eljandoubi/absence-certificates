@@ -77,6 +77,14 @@ def section_pool(results: Path) -> str:
             "absent, determinable but not observable by pixels",
             pool["absent_determinable_not_observable"],
         ),
+        (
+            "of those, with an occluded frame",
+            pool["absent_determinable_not_observable_with_occluded_frame"],
+        ),
+        (
+            "of those, without an occluded frame",
+            pool["absent_determinable_not_observable_without_occluded_frame"],
+        ),
     ]
     return table(["pool", "value"], rows)
 

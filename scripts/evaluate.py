@@ -32,6 +32,7 @@ def composition(labels: dict) -> dict:
     absent = ~happened
     observable = labels["observable"]
     determinable = labels["determinable"]
+    occluded = labels["occluded_fraction"]
     by_duration = duration_bin(labels["duration"])
     by_gap = gap_bin(labels["gap_min"])
     by_occlusion = occlusion_bin(labels["occluded_fraction"])
@@ -59,6 +60,12 @@ def composition(labels: dict) -> dict:
         ),
         "absent_determinable_not_observable": int(
             (absent & determinable & ~observable).sum()
+        ),
+        "absent_determinable_not_observable_with_occluded_frame": int(
+            (absent & determinable & ~observable & (occluded > 0)).sum()
+        ),
+        "absent_determinable_not_observable_without_occluded_frame": int(
+            (absent & determinable & ~observable & (occluded == 0)).sum()
         ),
     }
 

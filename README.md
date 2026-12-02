@@ -140,6 +140,8 @@ At alpha 0.05 the certificate declares absent 38.8 to 39.0 percent of the absent
 | determinable, absent (%) | 72.5 |
 | absent, observable by pixels but not determinable | 0 |
 | absent, determinable but not observable by pixels | 687 |
+| of those, with an occluded frame | 501 |
+| of those, without an occluded frame | 186 |
 <!-- end:pool -->
 
 Among the events, 71.6 to 76.8 percent are flagged as happened at alpha 0.05 and 18.2 to 23.5 percent are left undecided. The same procedure applied to the score of the clip classifier gives the same risk and a lower certified share when the model is trained on few videos.
@@ -316,7 +318,7 @@ Videos are generated on the fly from a seed and are never written to disk; `$WOR
 
 - The videos are synthetic, with two sprites, one event type and one kind of occluder. The numbers describe this simulator.
 - The window detector gets the exact label of each window and the clip classifier one label per video, so the comparison mixes two decision rules with two amounts of supervision.
-- The pixel rule is much stricter than the truth rule: 687 of the 2,056 absent videos are determinable and can never be certified, because the certificate asks every window to be observable.
+- The pixel rule is much stricter than the truth rule: 687 of the 2,056 absent videos are determinable and can never be certified. In 501 of them some frame is occluded, but only where the sprites are more than 4 pixels apart, and the certificate asks every window to be observable. The other 186 have no occluded frame, but in each of them a grey pixel touches a sprite in some frame, which the pixel rule refuses.
 - The guarantee is on the share of events declared absent, in expectation over the calibration draw. It does not bound the share of events among the certified videos, and the 200 re-splits reuse one pool and one model, so they are not independent draws and their standard errors are not sampling errors.
 - The efficiency experiment tests one way to use the certified videos: all their windows as negatives, with the same step budget. A smaller share of extras, a lower weight or a stricter alpha were not run. The 800 calibration videos of the first stage are labelled and are not counted in N. The control reads simulator labels, which no real pipeline has.
 - Three seeds per size and one network size; N = 3,000 was not trained. The pooled intervals resample events with their three scores, so they leave out the variation between training runs, which three seeds estimate poorly. The timings in `results/` were taken on a busy machine and say nothing about speed.

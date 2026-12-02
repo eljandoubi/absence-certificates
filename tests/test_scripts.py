@@ -72,6 +72,27 @@ def test_pool_composition_on_five_hand_made_videos():
     assert out["absent_observable_not_determinable"] == 0
 
 
+def test_pool_table_splits_the_rejected_absent_videos_by_occluded_frames(tmp_path):
+    evaluate = load_script("evaluate")
+    report = load_script("report")
+    labels = {
+        "happened": np.array([False] * 4 + [True]),
+        "duration": np.array([0, 0, 0, 0, 2]),
+        "gap_min": np.array([5, 6, 7, 8, -1]),
+        "occluded_fraction": np.array([0.3, 0.1, 0.0, 0.0, 0.0]),
+        "determinable": np.ones(5, dtype=bool),
+        "observable": np.array([False, False, False, True, False]),
+    }
+    out = evaluate.composition(labels)
+    assert out["absent_determinable_not_observable"] == 3
+    assert out["absent_determinable_not_observable_with_occluded_frame"] == 2
+    assert out["absent_determinable_not_observable_without_occluded_frame"] == 1
+    write_json(tmp_path / "pool.json", out)
+    table = report.section_pool(tmp_path)
+    assert "| of those, with an occluded frame | 2 |" in table
+    assert "| of those, without an occluded frame | 1 |" in table
+
+
 def test_without_events_keeps_only_the_videos_that_hold_none():
     efficiency = load_script("efficiency")
     videos = make_set("val", 40)

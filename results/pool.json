@@ -25,5 +25,7 @@
  "share_observable_absent": 0.39056420233463035,
  "share_determinable_absent": 0.7247081712062257,
  "absent_observable_not_determinable": 0,
- "absent_determinable_not_observable": 687
+ "absent_determinable_not_observable": 687,
+ "absent_determinable_not_observable_with_occluded_frame": 501,
+ "absent_determinable_not_observable_without_occluded_frame": 186
 }
