@@ -97,6 +97,14 @@ def test_pixel_rule_accepts_grey_two_pixels_away_from_the_sprite():
     assert pixel_observable(paint(red, blue, ring))[0]
 
 
+def test_pixel_rule_refuses_grey_that_touches_a_sprite_at_a_side_or_a_corner():
+    red, blue = (10, 10), (10, 25)
+    # the square covers rows 8 to 12 and columns 8 to 12
+    assert not pixel_observable(paint(red, blue, [(13, 13, 10, 10)]))[0]
+    assert not pixel_observable(paint(red, blue, [(13, 13, 13, 13)]))[0]
+    assert pixel_observable(paint(red, blue, [(14, 14, 14, 14)]))[0]
+
+
 def test_pixel_rule_needs_both_sprites_to_be_seen():
     frame = paint((10, 10), (10, 20), [(4, 16, 14, 26)])
     assert not pixel_observable(frame)[0]
