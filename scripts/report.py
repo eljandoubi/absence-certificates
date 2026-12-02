@@ -11,7 +11,6 @@ import numpy as np
 from absentcert import verdicts
 from absentcert.analysis import DURATION_LABELS, GAP_LABELS, OCCLUSION_LABELS
 from absentcert.runs import SEEDS, TRAIN_SIZES
-from absentcert.stats import clopper_pearson
 
 KINDS = ("window", "clip")
 ALPHA_KEYS = ("0.01", "0.05", "0.1")
@@ -45,14 +44,12 @@ def short_event_rate(cell: dict) -> float:
     return (one["k"] + two["k"]) / (one["n"] + two["n"])
 
 
-def pooled(plain: dict, kind: str, n: int, key: str, label: str) -> str:
-    """Rate with counts summed over the seeds and the exact interval of the sum."""
-    cells = [plain[m][key][label] for m in names_present(plain, kind, n)]
-    k, total = sum(c["k"] for c in cells), sum(c["n"] for c in cells)
-    if total == 0:
+def pooled(intervals: dict, kind: str, key: str, label: str) -> str:
+    """Rate over all seeds with the interval that resamples events with every seed."""
+    cell = intervals[kind][key][label]
+    if cell["rate"] is None:
         return "n/a"
-    lo, hi = clopper_pearson(k, total)
-    return interval(k / total, lo, hi)
+    return interval(cell["rate"], cell["lo"], cell["hi"])
 
 
 def section_pool(results: Path) -> str:
@@ -143,15 +140,16 @@ def plain_blocks(results: Path) -> dict:
             )
         )
     blocks = {"models": table(headers, rows), "duration": "", "occlusion": ""}
+    intervals = load(results / "pooled_intervals.json")
     for kind in ("clip", "window"):
         if not names_present(plain, kind, 1000):
             continue
         by_duration = [
-            (b, pooled(plain, kind, 1000, "false_absence_by_duration", b))
+            (b, pooled(intervals, kind, "false_absence_by_duration", b))
             for b in DURATION_LABELS
         ]
         by_occlusion = [
-            (b, pooled(plain, kind, 1000, "false_absence_by_occlusion", b))
+            (b, pooled(intervals, kind, "false_absence_by_occlusion", b))
             for b in OCCLUSION_LABELS
         ]
         blocks["duration"] += (

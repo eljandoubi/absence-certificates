@@ -348,3 +348,72 @@ def test_extras_table_puts_the_main_and_control_counts_side_by_side(tmp_path):
     assert rows[2] == "| 0 | 10 | 8 | 70 | 56 | 4 | 0 |"
     assert rows[4] == "| 2 | 12 | 10 | 72 | 58 | 4 | 0 |"
     assert len(rows) == 5
+
+
+def test_pooled_cell_shows_the_rate_with_its_clustered_interval():
+    report = load_script("report")
+    cells = {
+        "1": {"k": 3, "n": 6, "rate": 0.5, "lo": 0.2, "hi": 0.8},
+        "2": {"k": 0, "n": 0, "rate": None, "lo": None, "hi": None},
+    }
+    intervals = {"clip": {"false_absence_by_duration": cells}}
+    assert report.pooled(intervals, "clip", "false_absence_by_duration", "1") == (
+        "50.0 [20.0, 80.0]"
+    )
+    assert report.pooled(intervals, "clip", "false_absence_by_duration", "2") == "n/a"
+
+
+def test_pooled_intervals_script_sums_the_seeds_and_resamples_events(
+    tmp_path, monkeypatch
+):
+    script = load_script("pooled_intervals")
+    work, out = tmp_path / "work", tmp_path / "out"
+    work.mkdir()
+    np.savez(
+        work / "pool_labels.npz",
+        happened=np.array([True] * 4 + [False] * 4),
+        duration=np.array([1, 1, 3, 6, 0, 0, 0, 0]),
+        occluded_fraction=np.array([0, 0.1, 0.2, 0.6, 0, 0, 0, 0.0]),
+    )
+    rows = [
+        [-1, 2, -0.5, 3, -2, 1, -3, 0.5],
+        [-1, -2, 1, 3, -2, 1, -3, 0.5],
+        [1, 2, -3, -3, -2, 1, -3, 0.5],
+    ]
+    for kind, seed in product(("clip", "window"), SEEDS):
+        scores = work / f"scores_{run_name(kind, 1000, seed)}.npz"
+        np.savez(scores, video=np.array(rows[seed], dtype=float))
+    argv = ["pooled_intervals.py", "--work", str(work), "--out", str(out)]
+    monkeypatch.setattr(sys, "argv", [*argv, "--reps", "20"])
+    script.main()
+    study = json.loads((out / "pooled_intervals.json").read_text())
+    assert (study["n"], study["reps"]) == (1000, 20)
+    for kind in ("clip", "window"):
+        by_duration = study[kind]["false_absence_by_duration"]
+        assert (by_duration["1"]["k"], by_duration["1"]["n"]) == (3, 6)
+        assert by_duration["1"]["rate"] == 0.5
+        assert by_duration["2"]["n"] == 0
+        assert by_duration["5-8"]["lo"] == by_duration["5-8"]["hi"] == 1 / 3
+
+
+def test_committed_pooled_counts_equal_the_sum_over_the_seeds():
+    plain = json.loads((ROOT / "results" / "plain_classifier.json").read_text())
+    pooled = json.loads((ROOT / "results" / "pooled_intervals.json").read_text())
+    for kind, key in product(
+        ("clip", "window"), ("false_absence_by_duration", "false_absence_by_occlusion")
+    ):
+        for label, cell in pooled[kind][key].items():
+            seeds = [plain[run_name(kind, 1000, s)][key][label] for s in SEEDS]
+            assert cell["k"] == sum(c["k"] for c in seeds), (kind, key, label)
+            assert cell["n"] == sum(c["n"] for c in seeds), (kind, key, label)
+            assert cell["lo"] <= cell["rate"] <= cell["hi"], (kind, key, label)
+
+
+def test_readme_tables_equal_the_report_output():
+    report = load_script("report")
+    readme = (ROOT / "README.md").read_text()
+    marked = [name for name in report.SECTIONS if f"<!-- table:{name} -->" in readme]
+    assert len(marked) == 13
+    for name in marked:
+        body = report.SECTIONS[name](ROOT / "results")
+        assert f"<!-- table:{name} -->\n{body}\n<!-- end:{name} -->" in readme, name

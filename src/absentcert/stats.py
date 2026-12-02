@@ -23,6 +23,26 @@ def upper_bound(k: int, n: int, level: float = 0.95) -> float:
     return 1.0 if k == n else float(beta.ppf(level, k + 1, n - k))
 
 
+def clustered_rate(outcomes, rng, reps: int = 2000, level: float = 0.95) -> dict:
+    """Rate of a rows by events table with an interval that resamples whole events."""
+    outcomes = np.asarray(outcomes, dtype=bool)
+    rows, events = outcomes.shape
+    if events == 0:
+        return {"k": 0, "n": 0, "rate": None, "lo": None, "hi": None}
+    per_event = outcomes.sum(axis=0)
+    picks = rng.integers(0, events, size=(reps, events))
+    rates = per_event[picks].mean(axis=1) / rows
+    tail = (1 - level) / 2
+    lo, hi = np.quantile(rates, [tail, 1 - tail])
+    return {
+        "k": int(per_event.sum()),
+        "n": rows * events,
+        "rate": float(per_event.mean() / rows),
+        "lo": float(lo),
+        "hi": float(hi),
+    }
+
+
 def conformal_threshold(scores, observable, alpha: float) -> float:
     """Largest lambda with n/(n+1) * risk + 1/(n+1) <= alpha over calibration events."""
     n = len(scores)

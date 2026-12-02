@@ -8,6 +8,7 @@ from absentcert.stats import (
     auc,
     bootstrap_difference,
     clopper_pearson,
+    clustered_rate,
     conformal_threshold,
     decide,
     false_absence_at_undecided,
@@ -121,3 +122,38 @@ def test_bootstrap_difference_is_zero_for_equal_scores_and_large_for_a_perfect_o
     perfect = labels[None, :] + 0.01 * noise
     better = bootstrap_difference(metric, noise, perfect, counts, rng, reps=50)
     assert 0.3 < better.mean() < 0.7
+
+
+def test_clustered_rate_counts_every_outcome_of_every_row():
+    outcomes = [[1, 0, 0, 0], [1, 0, 0, 0], [1, 0, 0, 1]]
+    cell = clustered_rate(outcomes, np.random.default_rng(0), reps=50)
+    assert (cell["k"], cell["n"]) == (4, 12)
+    assert cell["rate"] == pytest.approx(1 / 3)
+
+
+def test_clustered_rate_of_two_events_is_zero_to_one_when_one_is_always_missed():
+    outcomes = [[1, 0], [1, 0], [1, 0]]
+    cell = clustered_rate(outcomes, np.random.default_rng(0), reps=2000)
+    assert (cell["rate"], cell["lo"], cell["hi"]) == (0.5, 0.0, 1.0)
+
+
+def test_clustered_rate_has_no_spread_when_every_event_is_alike():
+    rng = np.random.default_rng(0)
+    missed = clustered_rate(np.ones((3, 20)), rng, reps=100)
+    kept = clustered_rate(np.zeros((3, 20)), rng, reps=100)
+    assert (missed["rate"], missed["lo"], missed["hi"]) == (1.0, 1.0, 1.0)
+    assert (kept["rate"], kept["lo"], kept["hi"]) == (0.0, 0.0, 0.0)
+    empty = clustered_rate(np.zeros((3, 0)), rng)
+    assert empty == {"k": 0, "n": 0, "rate": None, "lo": None, "hi": None}
+
+
+def test_clustered_rate_resamples_the_rows_of_an_event_together():
+    alike = np.random.default_rng(5).random(60) < 0.3
+    three = clustered_rate(np.stack([alike] * 3), np.random.default_rng(1))
+    one = clustered_rate(alike[None, :], np.random.default_rng(1))
+    assert (three["lo"], three["hi"], three["rate"]) == pytest.approx(
+        (one["lo"], one["hi"], one["rate"])
+    )
+    assert (three["n"], one["n"]) == (180, 60)
+    low, high = clopper_pearson(three["k"], three["n"])
+    assert three["hi"] - three["lo"] > 1.5 * (high - low)

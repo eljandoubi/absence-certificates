@@ -3,12 +3,14 @@ import pytest
 
 from absentcert.analysis import (
     ALPHAS,
+    called_absent,
     duration_bin,
     evaluate_split,
     gap_bin,
     occlusion_bin,
     occlusion_spearman,
     plain_table,
+    pooled_false_absence,
     rate,
     resplit_study,
     shortest_safe_duration,
@@ -70,6 +72,40 @@ def test_plain_table_on_hand_counted_logits(eight_videos):
         (1, 1),
         (0, 1),
     ]
+
+
+def test_a_logit_of_zero_is_called_absent():
+    assert called_absent([-1.0, 0.0, 0.5]).tolist() == [True, True, False]
+
+
+def test_pooled_false_absence_on_three_hand_counted_rows(eight_videos):
+    logits = np.array(
+        [
+            [-1, 2, -0.5, 3, -2, 1, -3, 0.5],
+            [-1, -2, 1, 3, -2, 1, -3, 0.5],
+            [1, 2, -3, -3, -2, 1, -3, 0.5],
+        ]
+    )
+    pooled = pooled_false_absence(logits, eight_videos, np.random.default_rng(0), 50)
+    by_duration = pooled["false_absence_by_duration"]
+    assert [(c["k"], c["n"]) for c in by_duration.values()] == [
+        (3, 6),
+        (0, 0),
+        (2, 3),
+        (1, 3),
+    ]
+    by_occlusion = pooled["false_absence_by_occlusion"]
+    assert [(c["k"], c["n"]) for c in by_occlusion.values()] == [
+        (2, 3),
+        (1, 3),
+        (2, 3),
+        (0, 0),
+        (1, 3),
+    ]
+    assert by_duration["1"]["rate"] == 0.5
+    assert by_duration["2"]["rate"] is None
+    only_event = by_duration["5-8"]
+    assert only_event["lo"] == only_event["hi"] == only_event["rate"] == 1 / 3
 
 
 def test_evaluate_split_on_hand_made_decisions():

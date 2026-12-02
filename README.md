@@ -53,26 +53,26 @@ The models score the pool at the default threshold, a probability of 0.5. The mi
 
 At N = 1,000 the clip classifier misses 12.3 percent of the events, 19.4 percent of those that last one or two frames and 7.9 percent of those that last five to eight. With 100 labelled videos it misses 30.9 percent, and its video AUC is 0.761 on average. The three seeds differ widely at that size: the miss rate runs from 10.7 to 58.6 percent and the video AUC from 0.570 to 0.858. The window detector is trained on the exact label of each window. It misses 2.5 percent of the events at N = 1,000 and calls 15.2 percent of the absent videos present, against 11.4 percent for the clip classifier.
 
-The next tables pool the three seeds at N = 1,000 and give exact Clopper-Pearson 95 percent intervals.
+The next tables pool the three seeds at N = 1,000. Because all three models score the same events, one event can be missed by one, two or all three of them. Each interval is a 95 percent bootstrap interval that resamples the events of a bin and keeps the three outcomes of each event together. It covers the choice of events and not the variation between training runs, which three seeds sample only coarsely.
 
 <!-- table:plain_duration -->
 clip, N = 1,000: miss rate (%) by duration, seeds pooled
 
 | frames | rate [95% interval] |
 |---|---|
-| 1 | 19.4 [16.6, 22.5] |
-| 2 | 19.5 [16.6, 22.7] |
-| 3-4 | 14.2 [12.5, 16.1] |
-| 5-8 | 7.9 [7.0, 9.0] |
+| 1 | 19.4 [15.5, 23.4] |
+| 2 | 19.5 [15.4, 23.7] |
+| 3-4 | 14.2 [11.8, 16.8] |
+| 5-8 | 7.9 [6.6, 9.4] |
 
 window, N = 1,000: miss rate (%) by duration, seeds pooled
 
 | frames | rate [95% interval] |
 |---|---|
-| 1 | 11.0 [8.8, 13.5] |
-| 2 | 4.5 [3.1, 6.3] |
-| 3-4 | 2.0 [1.3, 2.8] |
-| 5-8 | 0.2 [0.1, 0.5] |
+| 1 | 11.0 [8.2, 14.2] |
+| 2 | 4.5 [2.6, 6.6] |
+| 3-4 | 2.0 [1.1, 3.0] |
+| 5-8 | 0.2 [0.1, 0.4] |
 <!-- end:plain_duration -->
 
 <!-- table:plain_occlusion -->
@@ -80,24 +80,24 @@ clip, N = 1,000: miss rate (%) by occluded fraction, seeds pooled
 
 | occluded fraction | rate [95% interval] |
 |---|---|
-| 0 | 2.9 [2.2, 3.6] |
-| (0,0.15] | 8.1 [5.7, 11.3] |
-| (0.15,0.30] | 13.4 [11.3, 15.7] |
-| (0.30,0.50] | 21.3 [19.1, 23.5] |
-| (0.50,1] | 31.9 [28.2, 35.7] |
+| 0 | 2.9 [2.1, 3.8] |
+| (0,0.15] | 8.1 [4.7, 12.1] |
+| (0.15,0.30] | 13.4 [10.4, 16.6] |
+| (0.30,0.50] | 21.3 [18.4, 24.4] |
+| (0.50,1] | 31.9 [26.7, 37.2] |
 
 window, N = 1,000: miss rate (%) by occluded fraction, seeds pooled
 
 | occluded fraction | rate [95% interval] |
 |---|---|
-| 0 | 1.1 [0.8, 1.6] |
-| (0,0.15] | 4.7 [2.8, 7.2] |
-| (0.15,0.30] | 4.8 [3.6, 6.4] |
-| (0.30,0.50] | 2.7 [1.9, 3.7] |
-| (0.50,1] | 2.7 [1.6, 4.3] |
+| 0 | 1.1 [0.7, 1.7] |
+| (0,0.15] | 4.7 [2.0, 7.7] |
+| (0.15,0.30] | 4.8 [2.9, 7.0] |
+| (0.30,0.50] | 2.7 [1.8, 3.7] |
+| (0.50,1] | 2.7 [1.1, 4.5] |
 <!-- end:plain_occlusion -->
 
-The clip classifier misses more as the event gets shorter and as more frames are hidden: its miss rate grows from 2.9 percent when no frame is occluded to 31.9 percent when more than half of the frames are. The window detector stays between 1.1 and 4.8 percent in every occlusion bin, and its misses concentrate on the one-frame events (11.0 percent).
+The clip classifier misses more as the event gets shorter, with no difference between one and two frames (19.4 and 19.5 percent). It also misses more as more frames are hidden: the rate grows from 2.9 percent when no frame is occluded to 31.9 percent when more than half of the frames are, and the two intervals do not overlap. The window detector stays between 1.1 and 4.8 percent in every occlusion bin, and its misses concentrate on the one-frame events (11.0 percent).
 
 ### Risk control
 
@@ -260,9 +260,9 @@ A control that removes the same number of videos at random, instead of the ones 
 ## What is in the repo
 
 - `src/absentcert/sim.py`: the seeded video generator and the exact labels. `geometry.py` holds the pixel gap table and the wall bounce, `canvas.py` the drawing, `observe.py` the two observability rules, `windows.py` the windows of 8 frames, `dataset.py` the video sets.
-- `src/absentcert/stats.py`: Clopper-Pearson intervals, the risk control threshold, the three-way decision, AUC and the paired bootstrap. `analysis.py` bins the results and runs the 200 re-splits, `verdicts.py` turns the tables into verdicts.
+- `src/absentcert/stats.py`: Clopper-Pearson intervals, the risk control threshold, the three-way decision, AUC, the paired bootstrap and the rate with an event-resampling interval. `analysis.py` bins the results and runs the 200 re-splits, `verdicts.py` turns the tables into verdicts.
 - `src/absentcert/models.py`, `training.py` and `runs.py`: the network (65,109 parameters), the two training loops and the step budget of each run.
-- `scripts/`: `grid.sh` and `train.py` train the models, `evaluate.py` scores the pool, `calibrate.py` runs the re-splits, `efficiency.py` runs the data efficiency experiment, `report.py` prints and fills the tables, `figures.py` draws the figures, `mutants.py` applies hand-made faults to a copy of the code.
+- `scripts/`: `grid.sh` and `train.py` train the models, `evaluate.py` scores the pool, `pooled_intervals.py` gives the intervals of the pooled miss rates, `calibrate.py` runs the re-splits, `efficiency.py` runs the data efficiency experiment, `report.py` prints and fills the tables, `figures.py` draws the figures, `mutants.py` applies hand-made faults to a copy of the code.
 - `docs/hypotheses.md`: the five hypotheses, committed before any evaluation script ran.
 - `results/`: the JSON files, the figures and the mutation check behind every number above.
 - `tests/`: hand-calculated expectations for the geometry, the rules, the threshold, the intervals and the report.
@@ -277,6 +277,7 @@ WORK=/tmp/absentcert
 SIZES="100 300 1000" PYTHON=python sh scripts/grid.sh $WORK
 python scripts/evaluate.py --work $WORK --sizes 100 300 1000
 python scripts/calibrate.py --work $WORK --sizes 100 300 1000
+python scripts/pooled_intervals.py --work $WORK
 python scripts/efficiency.py all --work $WORK
 for s in 0 1 2; do python scripts/efficiency.py run --work $WORK --clean --n 100 --seed $s; done
 python scripts/efficiency.py aggregate --work $WORK --clean
@@ -305,6 +306,8 @@ Videos are generated on the fly from a seed and are never written to disk; `$WOR
 
 **Columns.** Test risk is the share of test events declared absent, with its mean and 5th to 95th percentile over the re-splits. "Splits above alpha" is the share of re-splits whose test risk is above alpha, and "upper bound above alpha" the share whose one-sided 95 percent Clopper-Pearson upper bound is. Absent certified, flagged and undecided are shares of the absent test videos. Events detected and events undecided are shares of the test events that end as happened or cannot conclude. "Certified, not determinable" is the share of the certified absent videos that the truth rule calls not determinable. Occluded fraction bins are 0, (0, 0.15], (0.15, 0.30], (0.30, 0.50] and (0.50, 1]; closest gap bins are 0 to 1, 2 to 3, 4 to 6 and 7 or more pixels. The H4 correlation uses the bins with at least 20 test videos on average.
 
+**Pooled intervals.** For one bin of the pool, each event has three outcomes, missed or not, one per seed. The pooled rate is the number of misses over three times the number of events. Its interval resamples the events of the bin with replacement, keeps the three outcomes of a drawn event together and takes the 2.5th and 97.5th percentiles of the pooled rate over 2,000 replicates (`scripts/pooled_intervals.py`, generator seed 0). An exact binomial interval on the pooled counts would treat the three outcomes of an event as three independent trials and come out too narrow. The interval does not cover the variation between training runs. H1 uses one exact Clopper-Pearson interval per seed, which treats the events of that seed as independent trials for the trained network.
+
 **Data efficiency.** A first-stage window detector trained on N labelled videos is calibrated at $\alpha = 0.05$ on 800 other labelled videos (the `calib` stream, whose labels are not counted in N). It certifies clips of 5,000 unlabelled videos, at most 3,000 of which are kept. A second detector with the same seed and step budget trains on the N labelled videos plus every window of the kept videos as negatives. Both detectors are scored on 2,000 test videos. The paired differences come with a bootstrap over test videos and seeds (2,000 replicates). "Miss at 10 percent undecided" is the share of test events declared absent at the largest threshold that leaves at most 10 percent of the test videos undecided. The control, added after the first N = 100 runs and noted in `docs/hypotheses.md`, repeats the N = 100 runs with the certified videos that hold an event removed. It reads the simulator labels, which no real pipeline has.
 
 **Mutation check.** `scripts/mutants.py` applies 25 hand-made faults, one at a time, to a copy of the code and runs the tests on the copy until one fails. The copy is run once without a fault first and has to pass. One test, which checks that each fault text occurs once in the source, reads the changed copy and is skipped. `results/mutants.txt` lists the failing test of each fault.
@@ -316,7 +319,7 @@ Videos are generated on the fly from a seed and are never written to disk; `$WOR
 - The pixel rule is much stricter than the truth rule: 687 of the 2,056 absent videos are determinable and can never be certified, because the certificate asks every window to be observable.
 - The guarantee is on the share of events declared absent, in expectation over the calibration draw. It does not bound the share of events among the certified videos, and the 200 re-splits reuse one pool and one model, so they are not independent draws and their standard errors are not sampling errors.
 - The efficiency experiment tests one way to use the certified videos: all their windows as negatives, with the same step budget. A smaller share of extras, a lower weight or a stricter alpha were not run. The 800 calibration videos of the first stage are labelled and are not counted in N. The control reads simulator labels, which no real pipeline has.
-- Three seeds per size and one network size; N = 3,000 was not trained. The pooled intervals count the three scores of each event as independent, so they are somewhat too narrow. The timings in `results/` were taken on a busy machine and say nothing about speed.
+- Three seeds per size and one network size; N = 3,000 was not trained. The pooled intervals resample events with their three scores, so they leave out the variation between training runs, which three seeds estimate poorly. The timings in `results/` were taken on a busy machine and say nothing about speed.
 
 ## License
 

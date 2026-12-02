@@ -9,6 +9,7 @@ from .stats import (
     HAPPENED,
     auc,
     clopper_pearson,
+    clustered_rate,
     conformal_threshold,
     decide,
     upper_bound,
@@ -73,12 +74,17 @@ def _by_group(wrong, population, groups, names) -> dict:
     }
 
 
+def called_absent(logit) -> np.ndarray:
+    """A plain classifier calls a video absent when its logit is at most 0."""
+    return np.asarray(logit) <= 0
+
+
 def plain_table(logit, labels: dict) -> dict:
     """False absence and false presence of a classifier at the logit threshold 0."""
     logit = np.asarray(logit)
     happened = labels["happened"]
     absent = ~happened
-    missed = logit <= 0
+    missed = called_absent(logit)
     by_duration = duration_bin(labels["duration"])
     by_occlusion = occlusion_bin(labels["occluded_fraction"])
     by_gap = gap_bin(labels["gap_min"])
@@ -93,6 +99,28 @@ def plain_table(logit, labels: dict) -> dict:
             missed, happened, by_occlusion, OCCLUSION_LABELS
         ),
         "false_presence_by_gap": _by_group(~missed, absent, by_gap, GAP_LABELS),
+    }
+
+
+def pooled_false_absence(logits, labels: dict, rng, reps: int = 2000) -> dict:
+    """False absence by duration and occlusion, seeds pooled, events resampled whole."""
+    missed = called_absent(logits)
+    groups = {
+        "false_absence_by_duration": (
+            duration_bin(labels["duration"]),
+            DURATION_LABELS,
+        ),
+        "false_absence_by_occlusion": (
+            occlusion_bin(labels["occluded_fraction"]),
+            OCCLUSION_LABELS,
+        ),
+    }
+    return {
+        key: {
+            name: clustered_rate(missed[:, labels["happened"] & (bins == i)], rng, reps)
+            for i, name in enumerate(names)
+        }
+        for key, (bins, names) in groups.items()
     }
 
 
