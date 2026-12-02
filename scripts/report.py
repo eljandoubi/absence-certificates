@@ -1,0 +1,402 @@
+"""Print the markdown tables of the README and the verdicts from results/*.json."""
+
+import argparse
+import json
+from itertools import product
+from pathlib import Path
+
+import numpy as np
+
+from absentcert import verdicts
+from absentcert.analysis import DURATION_LABELS, OCCLUSION_LABELS
+from absentcert.runs import SEEDS, TRAIN_SIZES
+from absentcert.stats import clopper_pearson
+
+KINDS = ("window", "clip")
+ALPHA_KEYS = ("0.01", "0.05", "0.1")
+
+
+def pct(x, digits: int = 1) -> str:
+    return "n/a" if x is None else f"{100 * x:.{digits}f}"
+
+
+def interval(rate, lo, hi, digits: int = 1) -> str:
+    return f"{pct(rate, digits)} [{pct(lo, digits)}, {pct(hi, digits)}]"
+
+
+def table(headers, rows) -> str:
+    lines = ["| " + " | ".join(headers) + " |", "|" + "---|" * len(headers)]
+    lines += ["| " + " | ".join(str(c) for c in row) + " |" for row in rows]
+    return "\n".join(lines)
+
+
+def load(path: Path):
+    return json.loads(path.read_text()) if path.exists() else None
+
+
+def names_present(results: dict, kind: str, n: int) -> list:
+    return [f"{kind}_n{n}_s{s}" for s in SEEDS if f"{kind}_n{n}_s{s}" in results]
+
+
+def short_event_rate(cell: dict) -> float:
+    """False-absence rate of one model for events of 1 or 2 frames."""
+    one, two = (cell["false_absence_by_duration"][b] for b in ("1", "2"))
+    return (one["k"] + two["k"]) / (one["n"] + two["n"])
+
+
+def pooled(plain: dict, kind: str, n: int, key: str, label: str) -> str:
+    """Rate with counts summed over the seeds and the exact interval of the sum."""
+    cells = [plain[m][key][label] for m in names_present(plain, kind, n)]
+    k, total = sum(c["k"] for c in cells), sum(c["n"] for c in cells)
+    if total == 0:
+        return "n/a"
+    lo, hi = clopper_pearson(k, total)
+    return interval(k / total, lo, hi)
+
+
+def section_pool(results: Path) -> str:
+    pool = load(results / "pool.json")
+
+    def counts(values: dict) -> str:
+        return " / ".join(str(v) for v in values.values())
+
+    rows = [
+        ("videos", pool["videos"]),
+        ("events", pool["events"]),
+        ("events by duration, 1 / 2 / 3-4 / 5-8", counts(pool["events_by_duration"])),
+        ("absent by closest gap, 0-1 / 2-3 / 4-6 / 7+", counts(pool["absent_by_gap"])),
+        ("videos by occluded fraction, 5 bins", counts(pool["videos_by_occlusion"])),
+        ("every window observable (%)", pct(pool["share_observable"])),
+        ("every window observable, events (%)", pct(pool["share_observable_events"])),
+        ("every window observable, absent (%)", pct(pool["share_observable_absent"])),
+        ("determinable, absent (%)", pct(pool["share_determinable_absent"])),
+        (
+            "absent, observable by pixels but not determinable",
+            pool["absent_observable_not_determinable"],
+        ),
+        (
+            "absent, determinable but not observable by pixels",
+            pool["absent_determinable_not_observable"],
+        ),
+    ]
+    return table(["pool", "value"], rows)
+
+
+def section_training(results: Path) -> str:
+    headers = ["model", "N", "steps", "seeds", "seconds per run", "load", "final loss"]
+    rows = []
+    for kind, n in product(KINDS, TRAIN_SIZES):
+        logs = [load(results / "train" / f"{kind}_n{n}_s{s}.json") for s in SEEDS]
+        logs = [x for x in logs if x]
+        if not logs:
+            continue
+        loads = [x["load_average"] for x in logs]
+        rows.append(
+            (
+                kind,
+                n,
+                logs[0]["steps"],
+                len(logs),
+                f"{np.mean([x['seconds'] for x in logs]):.0f}",
+                f"{min(loads):.0f} to {max(loads):.0f}",
+                f"{np.mean([x['loss_last_50'] for x in logs]):.3f}",
+            )
+        )
+    return table(headers, rows)
+
+
+def mean_rate(cells: list, key: str, label: str) -> float:
+    return float(np.mean([c[key][label]["rate"] for c in cells]))
+
+
+def section_plain(results: Path) -> str:
+    plain = load(results / "plain_classifier.json")
+    headers = [
+        "model",
+        "N",
+        "seeds",
+        "video AUC",
+        "miss 1-2 frames (%)",
+        "miss 3-4 (%)",
+        "miss 5-8 (%)",
+        "miss all (%)",
+        "false presence (%)",
+    ]
+    rows = []
+    for kind, n in product(("clip", "window"), TRAIN_SIZES):
+        cells = [plain[m] for m in names_present(plain, kind, n)]
+        if not cells:
+            continue
+        rows.append(
+            (
+                kind,
+                n,
+                len(cells),
+                f"{np.mean([c['auc'] for c in cells]):.3f}",
+                pct(np.mean([short_event_rate(c) for c in cells])),
+                pct(mean_rate(cells, "false_absence_by_duration", "3-4")),
+                pct(mean_rate(cells, "false_absence_by_duration", "5-8")),
+                pct(np.mean([c["false_absence"]["rate"] for c in cells])),
+                pct(np.mean([c["false_presence"]["rate"] for c in cells])),
+            )
+        )
+    out = [table(headers, rows)]
+    for kind in ("clip", "window"):
+        if not names_present(plain, kind, 1000):
+            continue
+        by_duration = [
+            (b, pooled(plain, kind, 1000, "false_absence_by_duration", b))
+            for b in DURATION_LABELS
+        ]
+        by_occlusion = [
+            (b, pooled(plain, kind, 1000, "false_absence_by_occlusion", b))
+            for b in OCCLUSION_LABELS
+        ]
+        out.append(
+            f"{kind}, N = 1,000: miss rate (%) by duration, seeds pooled\n\n"
+            + table(["frames", "rate [95% interval]"], by_duration)
+        )
+        out.append(
+            f"{kind}, N = 1,000: miss rate (%) by occluded fraction, seeds pooled\n\n"
+            + table(["occluded fraction", "rate [95% interval]"], by_occlusion)
+        )
+    return "\n\n".join(out)
+
+
+def seed_rows(conformal: dict, key: str, cells) -> list:
+    """One row per seed and alpha of the primary detector (window, N = 1,000)."""
+    rows = []
+    for seed, alpha_key in product(SEEDS, key):
+        study = conformal.get(f"window_n1000_s{seed}")
+        if study:
+            rows.append(cells(seed, study[alpha_key]))
+    return rows
+
+
+def section_conformal(results: Path) -> str:
+    conformal = load(results / "conformal.json")
+    risk = seed_rows(
+        conformal,
+        ALPHA_KEYS,
+        lambda seed, c: (
+            seed,
+            c["alpha"],
+            f"{pct(c['risk_mean'], 2)} "
+            f"({pct(c['risk_q05'], 2)} to {pct(c['risk_q95'], 2)})",
+            pct(c["share_risk_above_alpha"], 0),
+            pct(c["share_bound_above_alpha"], 0),
+            pct(c["absent_certified"]),
+            pct(c["absent_flagged"]),
+            pct(c["absent_undecided"]),
+            pct(c["event_detected"]),
+            pct(c["event_undecided"]),
+            pct(c["certified_not_determinable"], 2),
+        ),
+    )
+    risk_headers = [
+        "seed",
+        "alpha",
+        "test risk (%), mean and 5th to 95th",
+        "splits above alpha (%)",
+        "upper bound above alpha (%)",
+        "absent certified (%)",
+        "absent flagged (%)",
+        "absent undecided (%)",
+        "events detected (%)",
+        "events undecided (%)",
+        "certified, not determinable (%)",
+    ]
+    duration = seed_rows(
+        conformal,
+        ALPHA_KEYS,
+        lambda seed, c: (
+            (seed, c["alpha"])
+            + tuple(pct(c["risk_by_duration"][b]["mean"]) for b in DURATION_LABELS)
+            + (c["shortest_safe_duration"] or "none",)
+        ),
+    )
+    occlusion = seed_rows(
+        conformal,
+        ("0.05",),
+        lambda seed, c: (
+            (seed,)
+            + tuple(pct(c["undecided_by_occlusion"][b]) for b in OCCLUSION_LABELS)
+            + (f"{c['undecided_occlusion_spearman']:.2f}",)
+        ),
+    )
+    certified = seed_rows(
+        conformal,
+        ("0.05",),
+        lambda seed, c: (
+            (seed,)
+            + tuple(pct(c["certified_by_occlusion"][b]) for b in OCCLUSION_LABELS)
+        ),
+    )
+    by_model = []
+    for kind, n in product(KINDS, TRAIN_SIZES):
+        cells = [conformal[m]["0.05"] for m in names_present(conformal, kind, n)]
+        if cells:
+            by_model.append(
+                (kind, n, len(cells))
+                + tuple(
+                    pct(
+                        np.mean([c[key] for c in cells]), 2 if key == "risk_mean" else 1
+                    )
+                    for key in (
+                        "absent_certified",
+                        "absent_flagged",
+                        "absent_undecided",
+                        "event_detected",
+                        "risk_mean",
+                    )
+                )
+            )
+    return "\n\n".join(
+        [
+            table(risk_headers, risk),
+            "risk by event duration (%), mean over the re-splits\n\n"
+            + table(
+                ["seed", "alpha"]
+                + [f"{b} frames" for b in DURATION_LABELS]
+                + ["shortest safe duration"],
+                duration,
+            ),
+            "undecided share (%) at alpha = 0.05, by occluded fraction\n\n"
+            + table(["seed"] + list(OCCLUSION_LABELS) + ["Spearman"], occlusion),
+            "absent videos certified absent (%) at alpha = 0.05, by occlusion\n\n"
+            + table(["seed"] + list(OCCLUSION_LABELS), certified),
+            "alpha = 0.05, mean over seeds, by model\n\n"
+            + table(
+                [
+                    "model",
+                    "N",
+                    "seeds",
+                    "absent certified (%)",
+                    "absent flagged (%)",
+                    "absent undecided (%)",
+                    "events detected (%)",
+                    "test risk (%)",
+                ],
+                by_model,
+            ),
+        ]
+    )
+
+
+def section_efficiency(results: Path) -> str:
+    summary = load(results / "efficiency" / "efficiency_summary.json")
+    if summary is None:
+        return "no efficiency results"
+    headers = [
+        "N",
+        "window AUC without",
+        "with extras",
+        "difference [95% interval]",
+        "miss at 10% undecided (%), without to with",
+        "difference in points [95% interval]",
+        "extra videos",
+        "extras holding an event (%)",
+        "extra windows with contact",
+    ]
+    rows = []
+    for n in ("100", "300", "1000"):
+        paths = sorted((results / "efficiency").glob(f"run_n{n}_s*.json"))
+        runs = [json.loads(p.read_text()) for p in paths]
+        s = summary[n]
+        lo, hi = s["auc_difference_interval"]
+        fa_lo, fa_hi = s["false_absence_difference_interval"]
+        inside = [
+            r["certified_that_hold_an_event"] / max(1, r["certified"]) for r in runs
+        ]
+        rows.append(
+            (
+                n,
+                f"{np.mean([r['auc_base'] for r in runs]):.4f}",
+                f"{np.mean([r['auc_with_extras'] for r in runs]):.4f}",
+                f"{s['auc_difference_mean']:+.4f} [{lo:+.4f}, {hi:+.4f}]",
+                f"{pct(np.mean([r['false_absence_base'] for r in runs]))} to "
+                f"{pct(np.mean([r['false_absence_with_extras'] for r in runs]))}",
+                f"{100 * s['false_absence_difference_mean']:+.1f} "
+                f"[{100 * fa_lo:+.1f}, {100 * fa_hi:+.1f}]",
+                f"{np.mean([r['extras_used'] for r in runs]):.0f}",
+                pct(np.mean(inside), 2),
+                f"{np.mean([r['extra_windows_with_contact'] for r in runs]):.0f}",
+            )
+        )
+    return table(headers, rows)
+
+
+CLAIMS = {
+    "H1": "plain classifier misses above 20% of events of 1 or 2 frames (N = 1,000)",
+    "H2": "mean test risk is at most alpha over 200 re-splits, each alpha",
+    "H3": "risk of the 1-frame bin exceeds alpha = 0.05",
+    "H4": "undecided share grows with occluded fraction (Spearman at least 0.8)",
+    "H5": "extra certified negatives raise window AUC at N = 100 by at least 0.02",
+}
+
+
+def evidence(key: str, res: dict) -> str:
+    if key == "H1":
+        return "; ".join(
+            f"seed {c['seed']}: {interval(c['rate'], c['lo'], c['hi'])}"
+            for c in res["cells"]
+        )
+    if key == "H2":
+        return "; ".join(
+            f"s{c['seed']} alpha {c['alpha']}: {pct(c['mean'], 2)}"
+            for c in res["cells"]
+        )
+    if key == "H3":
+        return "; ".join(
+            f"seed {c['seed']}: {pct(c['mean'])} (se {pct(c['se'], 2)})"
+            for c in res["cells"]
+        )
+    if key == "H4":
+        return "; ".join(f"seed {c['seed']}: {c['rho']:.2f}" for c in res["cells"])
+    low, high = res["interval"]
+    return f"{res['mean']:+.4f} [{low:+.4f}, {high:+.4f}]"
+
+
+def section_verdicts(results: Path) -> str:
+    plain = load(results / "plain_classifier.json")
+    conformal = load(results / "conformal.json")
+    efficiency = load(results / "efficiency" / "efficiency_summary.json")
+    outcome = {
+        "H1": verdicts.h1(plain, SEEDS),
+        "H2": verdicts.h2(conformal, SEEDS),
+        "H3": verdicts.h3(conformal, SEEDS),
+        "H4": verdicts.h4(conformal, SEEDS),
+    }
+    if efficiency is not None:
+        outcome["H5"] = verdicts.h5(efficiency)
+    rows = [
+        (key, CLAIMS[key], res["verdict"], evidence(key, res))
+        for key, res in outcome.items()
+    ]
+    return table(["id", "claim", "verdict", "evidence"], rows)
+
+
+SECTIONS = {
+    "pool": section_pool,
+    "training": section_training,
+    "plain": section_plain,
+    "conformal": section_conformal,
+    "efficiency": section_efficiency,
+    "verdicts": section_verdicts,
+}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--results", type=Path, default=Path("results"))
+    parser.add_argument("--section", choices=list(SECTIONS))
+    args = parser.parse_args()
+    for name, build in SECTIONS.items():
+        if args.section in (None, name):
+            print(f"## {name}\n")
+            print(build(args.results))
+            print()
+
+
+if __name__ == "__main__":
+    main()
