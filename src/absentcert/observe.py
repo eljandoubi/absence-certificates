@@ -104,6 +104,7 @@ def _touches_sprite(frames: np.ndarray) -> np.ndarray:
 
 def pixel_observable(frames: np.ndarray) -> np.ndarray:
     """Pixel-only rule: both sprites seen, no grey touching them, under 20 percent."""
+    # implies true_observable for one rectangular occluder, the only kind sim.py draws
     *box_red, red_seen = _visible_box(frames == RED)
     *box_blue, blue_seen = _visible_box(frames == BLUE)
     cover = cover_fraction(grow(*box_red), grow(*box_blue), frames == GREY)
