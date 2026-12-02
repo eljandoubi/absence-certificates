@@ -96,3 +96,11 @@ the old text kept.
   of H2 and H3 above are unchanged. The report also prints what H2 reads with no
   tolerance, where any mean above alpha contradicts it: contradicted, because the
   mean of seed 1 at alpha = 0.05 is 5.01 percent against 5.00.
+- 2026-12-02, after the second review: the bootstrap of the window AUC
+  difference counted the windows by their first frame and not by their video,
+  so it resampled 17 start offsets in place of the 2,000 test videos. It now
+  resamples the test videos, each with all its windows, and the seeds. The nets
+  were retrained and the scores regenerated, and every stored count and AUC
+  was reproduced. The interval of H5 moved from -0.0563 to -0.0141 to -0.0565
+  to -0.0146. The rule of H5, its threshold of 0.02 and its verdict
+  (contradicted) are unchanged.
