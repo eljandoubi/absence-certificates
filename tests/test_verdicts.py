@@ -85,6 +85,16 @@ def test_h3_compares_the_one_frame_bin_with_alpha():
     )
 
 
+def test_h3_needs_a_mean_above_alpha_by_more_than_two_standard_errors():
+    # the standard error of conformal_row is 0.001
+    assert verdicts.h3(conformal([0, 0.0518, 0]), range(3))["verdict"] == (
+        verdicts.INCONCLUSIVE
+    )
+    assert verdicts.h3(conformal([0, 0.0521, 0]), range(3))["verdict"] == (
+        verdicts.SUPPORTED
+    )
+
+
 def test_h4_uses_the_correlation_threshold():
     assert (
         verdicts.h4(conformal([0, 0.9, 0]), range(3))["verdict"] == verdicts.SUPPORTED
