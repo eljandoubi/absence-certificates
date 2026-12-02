@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 
+from absentcert import training
 from absentcert.dataset import make_set
 from absentcert.training import (
     WindowSampler,
@@ -60,3 +61,35 @@ def test_loss_falls_on_a_small_problem(train):
     videos = make_set("val", 60)
     _, losses = train(videos, steps=80, seed=0, batch=16)
     assert np.mean(losses[-10:]) < np.mean(losses[:10])
+
+
+@pytest.mark.parametrize("train", [train_window_detector, train_clip_classifier])
+def test_the_learning_rate_falls_to_five_percent_of_its_start(monkeypatch, train):
+    optimisers = []
+    real = training._optimiser
+
+    def spy(net, steps, lr):
+        opt, sched = real(net, steps, lr)
+        optimisers.append(opt)
+        return opt, sched
+
+    monkeypatch.setattr(training, "_optimiser", spy)
+    train(make_set("val", 24), steps=6, seed=0, batch=8, lr=0.01)
+    assert optimisers[0].param_groups[0]["lr"] == pytest.approx(0.0005)
+
+
+def test_clip_batches_hold_as_many_events_as_absent_clips(monkeypatch):
+    videos = make_set("val", 60)
+    for length in np.unique(videos.length):
+        happened = videos.happened[videos.length == length]
+        assert happened.any()
+        assert not happened.all()
+    events = []
+
+    def count_events(net, opt, sched, x, y):
+        events.append(int(y.sum()))
+        return 0.0
+
+    monkeypatch.setattr(training, "_update", count_events)
+    train_clip_classifier(videos, steps=30, seed=0, batch=8)
+    assert events == [4] * 30
