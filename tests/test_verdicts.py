@@ -134,6 +134,7 @@ def test_h4_does_not_count_a_missing_correlation_against_the_claim():
         (0.03, [0.01, 0.05], verdicts.SUPPORTED),
         (0.02, [0.01, 0.03], verdicts.SUPPORTED),
         (0.03, [-0.01, 0.07], verdicts.INCONCLUSIVE),
+        (0.03, [0.0, 0.06], verdicts.INCONCLUSIVE),
         (0.01, [0.002, 0.018], verdicts.CONTRADICTED),
         (0.025, [-0.005, 0.055], verdicts.INCONCLUSIVE),
         (0.015, [0.002, 0.03], verdicts.INCONCLUSIVE),
