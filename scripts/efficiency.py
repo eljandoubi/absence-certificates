@@ -1,10 +1,12 @@
 """Do clips certified absent by a first-stage detector help a second detector?"""
 
 import argparse
+import hashlib
 import json
 import os
 import sys
 import time
+from itertools import product
 from pathlib import Path
 
 import numpy as np
@@ -74,8 +76,10 @@ def run_one(work: Path, out: Path, n: int, seed: int, clean: bool = False) -> No
     base_window, _, base_clip = window_logits(first, test)
     aug_window, _, aug_clip = window_logits(second, test)
     _, _, window_labels = window_table(test)
+    identity = run_identity(n, seed, clean)
     np.savez(
         scores_path(work, n, seed, clean),
+        run_id=identity,
         base_window=base_window,
         aug_window=aug_window,
         base_clip=base_clip,
@@ -84,6 +88,7 @@ def run_one(work: Path, out: Path, n: int, seed: int, clean: bool = False) -> No
     result = {
         "n": n,
         "seed": seed,
+        "run_id": identity,
         "lambda": None if not np.isfinite(lam) else float(lam),
         "unlabelled": seen,
         "certified": certified,
@@ -123,10 +128,46 @@ def scores_path(work: Path, n: int, seed: int, clean: bool = False) -> Path:
     return work / f"{stem(clean)}_n{n}_s{seed}.npz"
 
 
-def run_is_done(work: Path, out: Path, n: int, seed: int, clean: bool = False) -> bool:
-    """A run is done when its log in out and its scores in work both exist."""
+def run_identity(n: int, seed: int, clean: bool = False) -> str:
+    """Hash of the configuration and the seed of a run, kept in its log and scores."""
+    config = {
+        "n": n,
+        "seed": seed,
+        "clean": clean,
+        "steps": STEPS[n],
+        "alpha": ALPHA,
+        "undecided_share": UNDECIDED_SHARE,
+        "calibration": CALIBRATION,
+        "unlabelled": UNLABELLED,
+        "chunk": CHUNK,
+        "extra_cap": EXTRA_CAP,
+        "test_videos": TEST_VIDEOS,
+    }
+    return hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def logged_identity(out: Path, n: int, seed: int):
+    """The run identity in a run log, None when there is no log or it has none."""
     log = out / f"run_n{n}_s{seed}.json"
-    return log.exists() and scores_path(work, n, seed, clean).exists()
+    return json.loads(log.read_text()).get("run_id") if log.exists() else None
+
+
+def scored_identity(work: Path, n: int, seed: int, clean: bool = False):
+    """The run identity in a score file, None when there is no file or it has none."""
+    path = scores_path(work, n, seed, clean)
+    if not path.exists():
+        return None
+    with np.load(path) as scores:
+        return str(scores["run_id"]) if "run_id" in scores.files else None
+
+
+def run_is_done(work: Path, out: Path, n: int, seed: int, clean: bool = False) -> bool:
+    """A run is done when its log and its scores both carry its current identity."""
+    want = run_identity(n, seed, clean)
+    return (
+        logged_identity(out, n, seed) == want
+        and scored_identity(work, n, seed, clean) == want
+    )
 
 
 def run_missing(work: Path, out: Path, clean: bool = False) -> list:
@@ -155,8 +196,23 @@ def sizes_with_scores(work: Path, clean: bool = False) -> list:
     return sizes
 
 
+def check_pairs(work: Path, out: Path, sizes: list, clean: bool = False) -> None:
+    """Stop unless every log and every score file carries the identity of its run."""
+    for n, seed in product(sizes, SEEDS):
+        want = run_identity(n, seed, clean)
+        logged = logged_identity(out, n, seed)
+        scored = scored_identity(work, n, seed, clean)
+        if not logged == scored == want:
+            sys.exit(
+                f"N = {n}, seed {seed}: the log has run identity {logged or 'none'}, "
+                f"the scores {scored or 'none'}, this configuration {want}; "
+                "run it again"
+            )
+
+
 def aggregate(work: Path, out: Path, clean: bool = False) -> None:
     sizes = sizes_with_scores(work, clean)
+    check_pairs(work, out, sizes, clean)
     test = make_set("test", TEST_VIDEOS)
     video_of_window, _, window_labels = window_table(test)
     window_counts = np.bincount(video_of_window, minlength=len(test))
@@ -206,6 +262,7 @@ def aggregate(work: Path, out: Path, clean: bool = False) -> None:
             false_absence, base_c, aug_c, video_counts, rng, REPS
         )
         summary[str(n)] = {
+            "run_ids": [run_identity(n, seed, clean) for seed in SEEDS],
             "auc_difference_per_seed": auc_diff,
             "auc_difference_mean": float(np.mean(auc_diff)),
             "auc_difference_interval": interval(boot_auc),

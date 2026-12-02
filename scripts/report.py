@@ -3,6 +3,7 @@
 import argparse
 import json
 import re
+import sys
 from itertools import product
 from pathlib import Path
 
@@ -14,6 +15,15 @@ from absentcert.runs import SEEDS, TRAIN_SIZES
 
 KINDS = ("window", "clip")
 ALPHA_KEYS = ("0.01", "0.05", "0.1")
+GAINS = (
+    ("auc_difference_per_seed", "auc_base", "auc_with_extras"),
+    (
+        "false_absence_difference_per_seed",
+        "false_absence_base",
+        "false_absence_with_extras",
+    ),
+)
+TOLERANCE = 1e-9
 
 
 def pct(x, digits: int = 1) -> str:
@@ -306,8 +316,45 @@ def conformal_blocks(results: Path) -> dict:
     }
 
 
-def section_efficiency(results: Path, folder: str = "efficiency") -> str:
+def read_run(path: Path) -> dict:
+    if not path.exists():
+        sys.exit(f"{path}: the run log is missing")
+    return json.loads(path.read_text())
+
+
+def check_runs(where: str, runs: list, cell: dict) -> None:
+    """Stop unless the run logs belong to the scores that the summary aggregated."""
+    logged = [run.get("run_id") for run in runs]
+    listed = cell.get("run_ids", [None] * len(runs))
+    if logged != listed:
+        sys.exit(
+            f"{where}: the logs carry the run identities {logged} but the summary "
+            f"was aggregated from {listed}; aggregate again"
+        )
+    for seed, run in zip(SEEDS, runs, strict=True):
+        for key, base, extra in GAINS:
+            gain, aggregated = run[extra] - run[base], cell[key][seed]
+            if abs(gain - aggregated) > TOLERANCE:
+                sys.exit(
+                    f"{where}, seed {seed}: the log gives {gain:+.9f} for {key} and "
+                    f"the summary {aggregated:+.9f}, so they come from different runs"
+                )
+
+
+def efficiency_runs(results: Path, folder: str):
+    """The summary of a folder and its run logs by N, once they agree."""
     summary = load(results / folder / "efficiency_summary.json")
+    logs = {}
+    for n, cell in (summary or {}).items():
+        logs[n] = [
+            read_run(results / folder / f"run_n{n}_s{seed}.json") for seed in SEEDS
+        ]
+        check_runs(f"{folder}, N = {n}", logs[n], cell)
+    return summary, logs
+
+
+def section_efficiency(results: Path, folder: str = "efficiency") -> str:
+    summary, logs = efficiency_runs(results, folder)
     if summary is None:
         return "no efficiency results"
     headers = [
@@ -323,8 +370,7 @@ def section_efficiency(results: Path, folder: str = "efficiency") -> str:
     ]
     rows = []
     for n in summary:
-        paths = sorted((results / folder).glob(f"run_n{n}_s*.json"))
-        runs = [json.loads(p.read_text()) for p in paths]
+        runs = logs[n]
         s = summary[n]
         lo, hi = s["auc_difference_interval"]
         fa_lo, fa_hi = s["false_absence_difference_interval"]
@@ -361,11 +407,12 @@ def section_extras(results: Path) -> str:
         "windows with contact, control",
     ]
     keys = ("extras_used", "extra_windows", "extra_windows_with_contact")
+    main_runs = efficiency_runs(results, "efficiency")[1].get("100")
+    control_runs = efficiency_runs(results, "efficiency_clean")[1].get("100")
     rows = []
-    for seed in SEEDS:
-        main = load(results / "efficiency" / f"run_n100_s{seed}.json")
-        control = load(results / "efficiency_clean" / f"run_n100_s{seed}.json")
-        if main and control:
+    if main_runs and control_runs:
+        for seed in SEEDS:
+            main, control = main_runs[seed], control_runs[seed]
             rows.append(
                 (seed,) + tuple(run[k] for k in keys for run in (main, control))
             )

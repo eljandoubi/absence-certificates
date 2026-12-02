@@ -187,14 +187,14 @@ MUTANTS = [
     (
         "efficiency run is done with its log alone",
         "scripts/efficiency.py",
-        "return log.exists() and scores_path(work, n, seed, clean).exists()",
-        "return log.exists()",
+        "        and scored_identity(work, n, seed, clean) == want\n",
+        "",
     ),
     (
         "efficiency run is done with its log or its scores",
         "scripts/efficiency.py",
-        "return log.exists() and scores_path(work, n, seed, clean).exists()",
-        "return log.exists() or scores_path(work, n, seed, clean).exists()",
+        "and scored_identity(work, n, seed, clean) == want",
+        "or scored_identity(work, n, seed, clean) == want",
     ),
     (
         "control scores kept under the main name",

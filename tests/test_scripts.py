@@ -240,35 +240,103 @@ def efficiency_folders(tmp_path):
     return work, out
 
 
+def write_log(out, n, seed, identity):
+    """A run log that holds only its identity, or nothing when identity is None."""
+    write_json(
+        out / f"run_n{n}_s{seed}.json", {} if identity is None else {"run_id": identity}
+    )
+
+
+def write_scores(efficiency, work, n, seed, identity, clean=False):
+    """A score file with one dummy array and the identity, unless it is None."""
+    arrays = {"base_window": np.zeros(1)}
+    if identity is not None:
+        arrays["run_id"] = identity
+    np.savez(efficiency.scores_path(work, n, seed, clean), **arrays)
+
+
+def test_the_run_identity_follows_the_configuration_and_the_seed(monkeypatch):
+    efficiency = load_script("efficiency")
+    base = efficiency.run_identity(100, 0)
+    assert efficiency.run_identity(100, 0) == base
+    others = [
+        efficiency.run_identity(100, 1),
+        efficiency.run_identity(300, 0),
+        efficiency.run_identity(100, 0, clean=True),
+    ]
+    for name, value in (
+        ("ALPHA", 0.1),
+        ("UNDECIDED_SHARE", 0.2),
+        ("CALIBRATION", 700),
+        ("UNLABELLED", 4000),
+        ("CHUNK", 500),
+        ("EXTRA_CAP", 2000),
+        ("TEST_VIDEOS", 1000),
+    ):
+        with monkeypatch.context() as patched:
+            patched.setattr(efficiency, name, value)
+            others.append(efficiency.run_identity(100, 0))
+    with monkeypatch.context() as patched:
+        patched.setitem(efficiency.STEPS, 100, 601)
+        others.append(efficiency.run_identity(100, 0))
+    assert len({base, *others}) == 1 + len(others)
+
+
 def test_a_run_is_done_only_with_its_log_and_its_scores(tmp_path):
     efficiency = load_script("efficiency")
     work, out = efficiency_folders(tmp_path)
-    log, scores = out / "run_n100_s0.json", work / "eff_n100_s0.npz"
+    mine = efficiency.run_identity(100, 0)
     assert not efficiency.run_is_done(work, out, 100, 0)
-    log.write_text("{}")
+    write_log(out, 100, 0, mine)
     assert not efficiency.run_is_done(work, out, 100, 0)
-    log.unlink()
-    scores.write_bytes(b"")
+    (out / "run_n100_s0.json").unlink()
+    write_scores(efficiency, work, 100, 0, mine)
     assert not efficiency.run_is_done(work, out, 100, 0)
-    log.write_text("{}")
+    write_log(out, 100, 0, mine)
     assert efficiency.run_is_done(work, out, 100, 0)
     assert not efficiency.run_is_done(work, out, 100, 0, clean=True)
     assert not efficiency.run_is_done(work, out, 100, 1)
 
 
-def test_all_runs_again_every_run_whose_scores_are_missing(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    ("logged", "scored"),
+    [
+        ("other", "mine"),
+        ("mine", "other"),
+        (None, "mine"),
+        ("mine", None),
+        (None, None),
+        ("other", "other"),
+    ],
+)
+def test_a_run_is_not_done_when_its_files_do_not_carry_its_identity(
+    tmp_path, logged, scored
+):
+    efficiency = load_script("efficiency")
+    work, out = efficiency_folders(tmp_path)
+    names = {"mine": efficiency.run_identity(100, 0), "other": "0123456789abcdef"}
+    write_log(out, 100, 0, names.get(logged))
+    write_scores(efficiency, work, 100, 0, names.get(scored))
+    assert not efficiency.run_is_done(work, out, 100, 0)
+
+
+def test_all_runs_again_every_run_that_is_not_done(tmp_path, monkeypatch):
     efficiency = load_script("efficiency")
     work, out = efficiency_folders(tmp_path)
     pairs = list(product(efficiency.SIZES, SEEDS))
     for n, seed in pairs:
-        (out / f"run_n{n}_s{seed}.json").write_text("{}")
-    (work / "eff_n100_s0.npz").write_bytes(b"")
+        identity = efficiency.run_identity(n, seed)
+        write_log(out, n, seed, identity)
+        write_scores(efficiency, work, n, seed, identity)
+    efficiency.scores_path(work, 100, 0).unlink()
+    write_log(out, 100, 1, efficiency.run_identity(300, 1))
+    write_log(out, 300, 2, None)
     ran = []
     monkeypatch.setattr(
         efficiency, "run_one", lambda w, o, n, seed, clean=False: ran.append((n, seed))
     )
     assert efficiency.run_missing(work, out) == ran
-    assert ran == [pair for pair in pairs if pair != (100, 0)]
+    assert ran == [(100, 0), (100, 1), (300, 2)]
 
 
 def test_aggregate_stops_without_scores_and_keeps_the_summary(tmp_path):
@@ -310,10 +378,12 @@ def tiny_test_set(efficiency, monkeypatch, videos=24):
     return make_set("test", videos)
 
 
-def save_scores(efficiency, work, **scores):
-    """The same scores for the three seeds of N = 100."""
+def save_scores(efficiency, work, out, **scores):
+    """The same scores for the three seeds of N = 100, and the logs of those runs."""
     for seed in SEEDS:
-        np.savez(efficiency.scores_path(work, 100, seed), **scores)
+        identity = efficiency.run_identity(100, seed)
+        np.savez(efficiency.scores_path(work, 100, seed), run_id=identity, **scores)
+        write_log(out, 100, seed, identity)
 
 
 def test_aggregate_resamples_whole_test_videos_with_all_their_windows(
@@ -326,6 +396,7 @@ def test_aggregate_resamples_whole_test_videos_with_all_their_windows(
     save_scores(
         efficiency,
         work,
+        out,
         base_window=np.arange(windows, dtype=float),
         aug_window=np.arange(windows, dtype=float),
         base_clip=np.zeros(len(test)),
@@ -358,6 +429,7 @@ def test_aggregate_gives_the_gain_of_the_second_detector_over_the_first(
     save_scores(
         efficiency,
         work,
+        out,
         base_window=-labels,
         aug_window=labels,
         base_clip=np.where(hidden, 5.0, -1.0),
@@ -367,6 +439,7 @@ def test_aggregate_gives_the_gain_of_the_second_detector_over_the_first(
     summary = json.loads((out / "efficiency_summary.json").read_text())["100"]
     assert summary["auc_difference_per_seed"] == [1.0, 1.0, 1.0]
     assert summary["auc_difference_mean"] == 1.0
+    assert summary["run_ids"] == [efficiency.run_identity(100, s) for s in SEEDS]
     assert summary["auc_difference_interval"] == [1.0, 1.0]
     # the first detector certifies every observable video, the second none that holds
     # an event, so the miss rate falls from the observable share of the events to 0
@@ -393,6 +466,7 @@ def test_aggregate_skips_the_draws_without_both_classes_and_counts_them(
     save_scores(
         efficiency,
         work,
+        out,
         base_window=np.arange(windows, dtype=float),
         aug_window=-np.arange(windows, dtype=float),
         base_clip=np.array([0.0, 1.0]),
@@ -403,6 +477,42 @@ def test_aggregate_skips_the_draws_without_both_classes_and_counts_them(
     for key in ("auc_difference", "false_absence_difference"):
         assert 0 < summary[f"{key}_skipped_draws"] < efficiency.REPS
         assert all(np.isfinite(summary[f"{key}_interval"]))
+
+
+@pytest.mark.parametrize(
+    "fault",
+    ["log of another run", "log without identity", "scores without identity", "no log"],
+)
+def test_aggregate_refuses_a_run_whose_log_and_scores_do_not_match(
+    tmp_path, monkeypatch, fault
+):
+    efficiency = load_script("efficiency")
+    test = tiny_test_set(efficiency, monkeypatch)
+    windows = len(window_table(test)[0])
+    work, out = efficiency_folders(tmp_path)
+    save_scores(
+        efficiency,
+        work,
+        out,
+        base_window=np.arange(windows, dtype=float),
+        aug_window=np.arange(windows, dtype=float),
+        base_clip=np.zeros(len(test)),
+        aug_clip=np.zeros(len(test)),
+    )
+    summary = out / "efficiency_summary.json"
+    summary.write_text("old\n")
+    if fault == "log of another run":
+        write_log(out, 100, 1, "0123456789abcdef")
+    elif fault == "log without identity":
+        write_log(out, 100, 1, None)
+    elif fault == "scores without identity":
+        write_scores(efficiency, work, 100, 1, None)
+    else:
+        (out / "run_n100_s1.json").unlink()
+    with pytest.raises(SystemExit) as stop:
+        efficiency.aggregate(work, out)
+    assert "N = 100, seed 1" in str(stop.value.code)
+    assert summary.read_text() == "old\n"
 
 
 def test_aggregate_stops_when_the_whole_test_set_has_one_class_of_windows(
@@ -417,6 +527,7 @@ def test_aggregate_stops_when_the_whole_test_set_has_one_class_of_windows(
     save_scores(
         efficiency,
         work,
+        out,
         base_window=scores,
         aug_window=scores,
         base_clip=np.zeros(1),
@@ -461,6 +572,10 @@ def test_a_run_logs_its_extras_and_the_events_among_them(tmp_path, monkeypatch, 
     work, out = efficiency_folders(tmp_path)
     efficiency.run_one(work, out, 8, 0, clean)
     log = json.loads((out / "run_n8_s0.json").read_text())
+    scores = np.load(efficiency.scores_path(work, 8, 0, clean))
+    assert (
+        str(scores["run_id"]) == log["run_id"] == efficiency.run_identity(8, 0, clean)
+    )
     assert log["certified"] == sum(len(c) for c in certified)
     assert log["certified_that_hold_an_event"] == holding
     assert log["extras_used"] == sum(len(e) for e in extras)
@@ -561,19 +676,99 @@ def test_verdict_table_says_when_no_mean_is_above_alpha(tmp_path):
     assert "| supported | no mean above alpha |" in strict
 
 
+def run_log(**fields):
+    """An efficiency run log with every key the report reads, some overridden."""
+    log = {
+        "auc_base": 0.8,
+        "auc_with_extras": 0.6,
+        "false_absence_base": 0.01,
+        "false_absence_with_extras": 0.05,
+        "extras_used": 100,
+        "extras_that_hold_an_event": 10,
+        "extra_windows": 700,
+        "extra_windows_with_contact": 5,
+        "certified": 1000,
+        "certified_that_hold_an_event": 500,
+    }
+    return {**log, **fields}
+
+
+def three_logs():
+    return [
+        run_log(),
+        run_log(
+            auc_base=0.7,
+            auc_with_extras=0.5,
+            false_absence_base=0.02,
+            false_absence_with_extras=0.06,
+            extras_used=200,
+            extras_that_hold_an_event=20,
+            extra_windows_with_contact=7,
+        ),
+        run_log(
+            auc_base=0.6,
+            auc_with_extras=0.4,
+            false_absence_base=0.03,
+            false_absence_with_extras=0.07,
+            extras_used=300,
+            extras_that_hold_an_event=0,
+            extra_windows_with_contact=9,
+        ),
+    ]
+
+
+def write_efficiency(root, logs, folder="efficiency", ids=None):
+    """Three run logs of N = 100 and the summary that aggregates their scores."""
+    cell = {
+        "auc_difference_mean": -0.2,
+        "auc_difference_interval": [-0.25, -0.15],
+        "false_absence_difference_mean": 0.04,
+        "false_absence_difference_interval": [0.03, 0.05],
+        "auc_difference_per_seed": [
+            log["auc_with_extras"] - log["auc_base"] for log in logs
+        ],
+        "false_absence_difference_per_seed": [
+            log["false_absence_with_extras"] - log["false_absence_base"] for log in logs
+        ],
+    }
+    if ids:
+        cell["run_ids"] = ids
+        logs = [{**log, "run_id": i} for log, i in zip(logs, ids, strict=True)]
+    for seed, log in enumerate(logs):
+        write_json(root / folder / f"run_n100_s{seed}.json", log)
+    write_json(root / folder / "efficiency_summary.json", {"100": cell})
+
+
+def patch_log(root, seed, folder="efficiency", **fields):
+    """Change keys of a written run log; a value of None removes the key."""
+    path = root / folder / f"run_n100_s{seed}.json"
+    log = json.loads(path.read_text())
+    for key, value in fields.items():
+        if value is None:
+            log.pop(key, None)
+        else:
+            log[key] = value
+    path.write_text(json.dumps(log))
+
+
+IDS = ["aaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbb", "cccccccccccccccc"]
+
+
 def test_extras_table_puts_the_main_and_control_counts_side_by_side(tmp_path):
     report = load_script("report")
     for folder, videos, windows, contact in (
         ("efficiency", 10, 70, 4),
         ("efficiency_clean", 8, 56, 0),
     ):
-        for seed in SEEDS:
-            run = {
-                "extras_used": videos + seed,
-                "extra_windows": windows + seed,
-                "extra_windows_with_contact": contact,
-            }
-            write_json(tmp_path / folder / f"run_n100_s{seed}.json", run)
+        logs = [
+            run_log(
+                extras_used=videos + seed,
+                extra_windows=windows + seed,
+                extra_windows_with_contact=contact,
+            )
+            for seed in SEEDS
+        ]
+        write_efficiency(tmp_path, logs, folder)
     rows = report.section_extras(tmp_path).splitlines()
     assert rows[2] == "| 0 | 10 | 8 | 70 | 56 | 4 | 0 |"
     assert rows[4] == "| 2 | 12 | 10 | 72 | 58 | 4 | 0 |"
@@ -582,38 +777,98 @@ def test_extras_table_puts_the_main_and_control_counts_side_by_side(tmp_path):
 
 def test_efficiency_table_gives_the_share_of_the_extras_that_hold_an_event(tmp_path):
     report = load_script("report")
-    runs = [  # base AUC, AUC with extras, miss rates, extras, with an event, contact
-        (0.8, 0.6, 0.01, 0.05, 100, 10, 5),
-        (0.7, 0.5, 0.02, 0.06, 200, 20, 7),
-        (0.6, 0.4, 0.03, 0.07, 300, 0, 9),
-    ]
-    for seed, (base, aug, miss, miss_aug, used, held, contact) in enumerate(runs):
-        log = {
-            "auc_base": base,
-            "auc_with_extras": aug,
-            "false_absence_base": miss,
-            "false_absence_with_extras": miss_aug,
-            "extras_used": used,
-            "extras_that_hold_an_event": held,
-            "extra_windows_with_contact": contact,
-            "certified": 1000,
-            "certified_that_hold_an_event": 500,
-        }
-        write_json(tmp_path / "efficiency" / f"run_n100_s{seed}.json", log)
-    summary = {
-        "100": {
-            "auc_difference_mean": -0.2,
-            "auc_difference_interval": [-0.25, -0.15],
-            "false_absence_difference_mean": 0.04,
-            "false_absence_difference_interval": [0.03, 0.05],
-        }
-    }
-    write_json(tmp_path / "efficiency" / "efficiency_summary.json", summary)
+    write_efficiency(tmp_path, three_logs())
     row = table_row(report.section_efficiency(tmp_path), 100)
     assert row == (
         "| 100 | 0.7000 | 0.5000 | -0.2000 [-0.2500, -0.1500] | 2.0 to 6.0 "
         "| +4.0 [+3.0, +5.0] | 200 | 6.67 | 7 |"
     )
+
+
+def test_efficiency_table_says_so_when_there_is_no_summary(tmp_path):
+    report = load_script("report")
+    assert report.section_efficiency(tmp_path) == "no efficiency results"
+    assert report.section_extras(tmp_path).count("\n") == 1
+
+
+@pytest.mark.parametrize(
+    ("seed", "field", "value"),
+    [
+        (0, "auc_with_extras", 0.8),
+        (1, "auc_base", 0.55),
+        (2, "false_absence_base", 0.0),
+        (1, "false_absence_with_extras", 0.0),
+    ],
+)
+def test_report_refuses_a_log_that_does_not_reproduce_the_summary_gain(
+    tmp_path, seed, field, value
+):
+    report = load_script("report")
+    write_efficiency(tmp_path, three_logs())
+    patch_log(tmp_path, seed, **{field: value})
+    with pytest.raises(SystemExit) as stop:
+        report.section_efficiency(tmp_path)
+    message = str(stop.value.code)
+    assert f"seed {seed}" in message
+    assert "different runs" in message
+
+
+def test_report_accepts_a_gain_that_is_off_by_less_than_a_billionth(tmp_path):
+    report = load_script("report")
+    write_efficiency(tmp_path, three_logs())
+    patch_log(tmp_path, 0, auc_with_extras=0.6 + 5e-10)
+    assert table_row(report.section_efficiency(tmp_path), 100)
+    patch_log(tmp_path, 0, auc_with_extras=0.6 + 2e-9)
+    with pytest.raises(SystemExit):
+        report.section_efficiency(tmp_path)
+
+
+def test_report_reads_logs_that_carry_the_identities_of_the_summary(tmp_path):
+    report = load_script("report")
+    write_efficiency(tmp_path, three_logs(), ids=IDS)
+    assert table_row(report.section_efficiency(tmp_path), 100)
+
+
+@pytest.mark.parametrize("identity", ["dddddddddddddddd", None])
+def test_report_refuses_a_log_whose_identity_is_not_the_one_in_the_summary(
+    tmp_path, identity
+):
+    report = load_script("report")
+    write_efficiency(tmp_path, three_logs(), ids=IDS)
+    patch_log(tmp_path, 1, run_id=identity)
+    with pytest.raises(SystemExit) as stop:
+        report.section_efficiency(tmp_path)
+    assert "run identities" in str(stop.value.code)
+    assert str(identity) in str(stop.value.code)
+
+
+def test_report_refuses_logs_with_an_identity_next_to_a_summary_that_has_none(
+    tmp_path,
+):
+    report = load_script("report")
+    write_efficiency(tmp_path, three_logs())
+    patch_log(tmp_path, 2, run_id="cccccccccccccccc")
+    with pytest.raises(SystemExit) as stop:
+        report.section_efficiency(tmp_path)
+    assert "aggregate again" in str(stop.value.code)
+
+
+def test_report_stops_when_a_run_log_is_missing(tmp_path):
+    report = load_script("report")
+    write_efficiency(tmp_path, three_logs())
+    (tmp_path / "efficiency" / "run_n100_s2.json").unlink()
+    with pytest.raises(SystemExit) as stop:
+        report.section_efficiency(tmp_path)
+    assert "run_n100_s2.json" in str(stop.value.code)
+
+
+def test_extras_table_refuses_the_logs_of_another_run_too(tmp_path):
+    report = load_script("report")
+    write_efficiency(tmp_path, three_logs())
+    write_efficiency(tmp_path, three_logs(), "efficiency_clean")
+    patch_log(tmp_path, 1, "efficiency_clean", auc_with_extras=0.9)
+    with pytest.raises(SystemExit):
+        report.section_extras(tmp_path)
 
 
 def test_pooled_cell_shows_the_rate_with_its_clustered_interval():
