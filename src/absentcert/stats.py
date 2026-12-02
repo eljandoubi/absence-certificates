@@ -67,6 +67,8 @@ def false_absence_at_undecided(scores, observable, happened, share: float) -> fl
     """False-absence rate at the largest lambda leaving at most share undecided."""
     scores, observable = np.asarray(scores), np.asarray(observable)
     happened = np.asarray(happened)
+    if not happened.any():
+        return float("nan")
     hidden = np.sort(scores[~observable])
     allowed = int(np.floor(Fraction(str(share)) * len(scores)))
     lam = np.inf if len(hidden) <= allowed else np.nextafter(hidden[allowed], -np.inf)
@@ -85,7 +87,7 @@ def auc(scores, labels) -> float:
 
 
 def bootstrap_difference(metric, scores_a, scores_b, counts, rng, reps: int = 1000):
-    """Metric of b minus metric of a over resampled units and seeds, per replicate."""
+    """Metric of b minus metric of a per bootstrap draw, leaving out the nan draws."""
     # scores: (seeds, rows); unit u owns counts[u] consecutive rows
     scores_a, scores_b = np.asarray(scores_a), np.asarray(scores_b)
     offsets = np.concatenate([[0], np.cumsum(counts)])
@@ -100,4 +102,4 @@ def bootstrap_difference(metric, scores_a, scores_b, counts, rng, reps: int = 10
         out[r] = np.mean(
             [metric(scores_b[s], picked) - metric(scores_a[s], picked) for s in chosen]
         )
-    return out
+    return out[~np.isnan(out)]

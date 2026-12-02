@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 import pytest
 
@@ -120,6 +122,60 @@ def test_false_absence_at_a_fixed_undecided_share_on_ten_videos():
     assert false_absence_at_undecided(scores, observable, happened, 0.5) == 4 / 7
 
 
+def test_false_absence_is_nan_without_a_warning_when_no_video_holds_an_event():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        miss = false_absence_at_undecided(
+            np.array([0.1, 0.2]), np.ones(2, dtype=bool), np.zeros(2, dtype=bool), 0.0
+        )
+    assert np.isnan(miss)
+
+
+class ScriptedRng:
+    """Hands out the given integer draws in order and checks their shapes."""
+
+    def __init__(self, *draws):
+        self.draws = [np.asarray(draw) for draw in draws]
+
+    def integers(self, low, high, size):
+        draw = self.draws.pop(0)
+        assert draw.shape == np.broadcast_to(0, size).shape
+        assert low <= draw.min() and draw.max() < high
+        return draw
+
+
+def test_bootstrap_difference_replays_scripted_draws_of_units_and_seeds():
+    counts = np.array([1, 2, 1])  # the units own the rows {0}, {1, 2} and {3}
+    scores_b = np.array([[1.0, 2, 3, 4], [10, 20, 30, 40], [100, 200, 300, 400]])
+    # draw 1: units 1, 1, 2 give the rows 1, 2, 1, 2, 3, which average 2.8, 28 and 280
+    # in the three seeds, and the seeds 0, 2, 2 average to (2.8 + 280 + 280) / 3.
+    # draw 2: unit 0 three times gives row 0, 1 in seed 0, 10 in 1 and 100 in 2,
+    # and the seeds 2, 0, 1 average to (100 + 1 + 10) / 3.
+    rng = ScriptedRng([1, 1, 2], [0, 2, 2], [0, 0, 0], [2, 0, 1])
+    out = bootstrap_difference(
+        mean_over_picked, np.zeros((3, 4)), scores_b, counts, rng, reps=2
+    )
+    assert out == pytest.approx([(2.8 + 280 + 280) / 3, (100 + 1 + 10) / 3])
+    assert rng.draws == []
+
+
+def test_bootstrap_difference_skips_the_draws_where_the_metric_is_undefined():
+    labels = np.array([True, False])
+
+    def auc_of_picked(scores, picked):
+        both = labels[picked].any() and not labels[picked].all()
+        return auc(scores[picked], labels[picked]) if both else np.nan
+
+    worse, better = np.array([[0.1, 0.9]]), np.array([[0.9, 0.1]])
+    # the units 0, 0 and 1, 1 hold one class only; 0, 1 and 1, 0 hold both
+    rng = ScriptedRng([0, 0], [0], [0, 1], [0], [1, 1], [0], [1, 0], [0])
+    out = bootstrap_difference(
+        auc_of_picked, worse, better, np.ones(2, dtype=int), rng, reps=4
+    )
+    assert out.tolist() == [1.0, 1.0]
+    assert rng.draws == []
+
+
 def test_bootstrap_difference_is_zero_for_equal_scores_and_large_for_a_perfect_one():
     rng = np.random.default_rng(0)
     counts = np.full(60, 3)
@@ -219,3 +275,17 @@ def test_clustered_rate_resamples_the_rows_of_an_event_together():
     assert (three["n"], one["n"]) == (180, 60)
     low, high = clopper_pearson(three["k"], three["n"])
     assert three["hi"] - three["lo"] > 1.5 * (high - low)
+
+
+def test_clustered_rate_interval_is_the_2_5th_to_97_5th_percentile():
+    # two events, one missed: a draw of two events averages 0, 0.5 or 1; the
+    # 40 draws are one 0, thirty-eight 0.5 and one 1
+    picks = [[1, 1]] + [[0, 1]] * 38 + [[0, 0]]
+    rng = ScriptedRng(picks)
+    cell = clustered_rate([[1, 0]], rng, reps=40)
+    assert (cell["k"], cell["n"], cell["rate"]) == (1, 2, 0.5)
+    # the sorted draws put the 2.5th percentile 0.975 of the way from the first
+    # to the second and the 97.5th percentile 0.025 from the 39th to the 40th
+    assert cell["lo"] == pytest.approx(0.975 * 0.5)
+    assert cell["hi"] == pytest.approx(0.5 + 0.025 * 0.5)
+    assert rng.draws == []

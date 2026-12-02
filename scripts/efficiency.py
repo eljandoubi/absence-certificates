@@ -167,6 +167,13 @@ def aggregate(work: Path, out: Path, clean: bool = False) -> None:
     def window_auc(scores, picked):
         return auc(scores[picked], window_labels[picked])
 
+    def window_auc_of_draw(scores, picked):
+        """The window AUC of a bootstrap draw, nan when it holds one class only."""
+        labels = window_labels[picked]
+        if labels.all() or not labels.any():
+            return np.nan
+        return window_auc(scores, picked)
+
     def false_absence(scores, picked):
         return false_absence_at_undecided(
             scores[picked],
@@ -193,7 +200,7 @@ def aggregate(work: Path, out: Path, clean: bool = False) -> None:
             for b, a in zip(base_c, aug_c, strict=True)
         ]
         boot_auc = bootstrap_difference(
-            window_auc, base_w, aug_w, window_counts, rng, REPS
+            window_auc_of_draw, base_w, aug_w, window_counts, rng, REPS
         )
         boot_fa = bootstrap_difference(
             false_absence, base_c, aug_c, video_counts, rng, REPS
@@ -202,9 +209,11 @@ def aggregate(work: Path, out: Path, clean: bool = False) -> None:
             "auc_difference_per_seed": auc_diff,
             "auc_difference_mean": float(np.mean(auc_diff)),
             "auc_difference_interval": interval(boot_auc),
+            "auc_difference_skipped_draws": REPS - len(boot_auc),
             "false_absence_difference_per_seed": fa_diff,
             "false_absence_difference_mean": float(np.mean(fa_diff)),
             "false_absence_difference_interval": interval(boot_fa),
+            "false_absence_difference_skipped_draws": REPS - len(boot_fa),
         }
     out.mkdir(parents=True, exist_ok=True)
     path = out / "efficiency_summary.json"

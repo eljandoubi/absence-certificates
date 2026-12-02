@@ -380,6 +380,52 @@ def test_aggregate_gives_the_gain_of_the_second_detector_over_the_first(
     assert low < high
 
 
+def test_aggregate_skips_the_draws_without_both_classes_and_counts_them(
+    tmp_path, monkeypatch
+):
+    efficiency = load_script("efficiency")
+    test = tiny_test_set(efficiency, monkeypatch, videos=2)
+    # one absent video and one video with an event: a draw of the absent video
+    # twice has no positive window and no event, the other three draws have both
+    assert test.happened.tolist() == [False, True]
+    windows = len(window_table(test)[0])
+    work, out = efficiency_folders(tmp_path)
+    save_scores(
+        efficiency,
+        work,
+        base_window=np.arange(windows, dtype=float),
+        aug_window=-np.arange(windows, dtype=float),
+        base_clip=np.array([0.0, 1.0]),
+        aug_clip=np.array([1.0, 0.0]),
+    )
+    efficiency.aggregate(work, out)
+    summary = json.loads((out / "efficiency_summary.json").read_text())["100"]
+    for key in ("auc_difference", "false_absence_difference"):
+        assert 0 < summary[f"{key}_skipped_draws"] < efficiency.REPS
+        assert all(np.isfinite(summary[f"{key}_interval"]))
+
+
+def test_aggregate_stops_when_the_whole_test_set_has_one_class_of_windows(
+    tmp_path, monkeypatch
+):
+    efficiency = load_script("efficiency")
+    test = tiny_test_set(efficiency, monkeypatch, videos=1)
+    assert not test.happened.any()
+    windows = len(window_table(test)[0])
+    work, out = efficiency_folders(tmp_path)
+    scores = np.arange(windows, dtype=float)
+    save_scores(
+        efficiency,
+        work,
+        base_window=scores,
+        aug_window=scores,
+        base_clip=np.zeros(1),
+        aug_clip=np.zeros(1),
+    )
+    with pytest.raises(ValueError, match="both classes"):
+        efficiency.aggregate(work, out)
+
+
 def alternating_scores(net, videos):
     """Window scores rise evenly; every other video scores low, the rest high."""
     windows = len(window_table(videos)[0])
