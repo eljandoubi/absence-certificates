@@ -2,9 +2,11 @@ import importlib.util
 import os
 import subprocess
 import sys
+from itertools import product
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from absentcert.dataset import make_set
 from absentcert.models import count_parameters
@@ -201,3 +203,73 @@ def test_train_script_saves_the_checkpoint_that_load_net_reads(tmp_path, monkeyp
     assert [path.name for path in work.iterdir()] == [f"{run_name('window', 8, 0)}.pt"]
     assert count_parameters(load_net(work, "window", 8, 0)) == 65109
     assert (logs / f"{run_name('window', 8, 0)}.json").exists()
+
+
+def efficiency_folders(tmp_path):
+    work, out = tmp_path / "work", tmp_path / "out"
+    work.mkdir()
+    out.mkdir()
+    return work, out
+
+
+def test_a_run_is_done_only_with_its_log_and_its_scores(tmp_path):
+    efficiency = load_script("efficiency")
+    work, out = efficiency_folders(tmp_path)
+    log, scores = out / "run_n100_s0.json", work / "eff_n100_s0.npz"
+    assert not efficiency.run_is_done(work, out, 100, 0)
+    log.write_text("{}")
+    assert not efficiency.run_is_done(work, out, 100, 0)
+    log.unlink()
+    scores.write_bytes(b"")
+    assert not efficiency.run_is_done(work, out, 100, 0)
+    log.write_text("{}")
+    assert efficiency.run_is_done(work, out, 100, 0)
+    assert not efficiency.run_is_done(work, out, 100, 0, clean=True)
+    assert not efficiency.run_is_done(work, out, 100, 1)
+
+
+def test_all_runs_again_every_run_whose_scores_are_missing(tmp_path, monkeypatch):
+    efficiency = load_script("efficiency")
+    work, out = efficiency_folders(tmp_path)
+    pairs = list(product(efficiency.SIZES, SEEDS))
+    for n, seed in pairs:
+        (out / f"run_n{n}_s{seed}.json").write_text("{}")
+    (work / "eff_n100_s0.npz").write_bytes(b"")
+    ran = []
+    monkeypatch.setattr(
+        efficiency, "run_one", lambda w, o, n, seed, clean=False: ran.append((n, seed))
+    )
+    assert efficiency.run_missing(work, out) == ran
+    assert ran == [pair for pair in pairs if pair != (100, 0)]
+
+
+def test_aggregate_stops_without_scores_and_keeps_the_summary(tmp_path):
+    efficiency = load_script("efficiency")
+    work, out = efficiency_folders(tmp_path)
+    summary = out / "efficiency_summary.json"
+    before = '{"100": {"auc_difference_mean": -0.03}}\n'
+    summary.write_text(before)
+    with pytest.raises(SystemExit) as stop:
+        efficiency.aggregate(work, out)
+    assert stop.value.code
+    for seed in (0, 1):
+        (work / f"eff_n100_s{seed}.npz").write_bytes(b"")
+    with pytest.raises(SystemExit) as stop:
+        efficiency.aggregate(work, out)
+    assert "eff_n100_s2.npz" in str(stop.value.code)
+    assert summary.read_text() == before
+
+
+def test_all_with_logs_but_no_scores_fails_and_keeps_the_summary(tmp_path, monkeypatch):
+    efficiency = load_script("efficiency")
+    work, out = efficiency_folders(tmp_path)
+    for n, seed in product(efficiency.SIZES, SEEDS):
+        (out / f"run_n{n}_s{seed}.json").write_text("{}")
+    summary = out / "efficiency_summary.json"
+    summary.write_text('{"100": {}}\n')
+    argv = ["efficiency.py", "all", "--work", str(work), "--out", str(out)]
+    monkeypatch.setattr(sys, "argv", argv)
+    monkeypatch.setattr(efficiency.torch, "set_num_threads", lambda count: None)
+    with pytest.raises(FileNotFoundError):
+        efficiency.main()
+    assert summary.read_text() == '{"100": {}}\n'

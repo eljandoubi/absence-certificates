@@ -276,6 +276,8 @@ python scripts/mutants.py
 
 Videos are generated on the fly from a seed and are never written to disk; `$WORK` only holds weights and scores. The grid trains 18 models and the efficiency experiment 9 more, and the control 3 more. The seconds per run and the load average at the time are in `results/train/` and `results/efficiency/`.
 
+`scripts/grid.sh` trains a model only when its checkpoint is not in `$WORK` yet, and `FORCE=1` trains every model again. `efficiency.py all` runs a pair of N and seed only when its log in `results/efficiency/` or its scores in `$WORK` are missing. The files committed in `results/` therefore never make a clean run skip a job, and each command writes its outputs to `results/`, which replaces the committed ones.
+
 ## Method notes
 
 **Videos.** Frames are stored as palette indices (background, red, blue, green, yellow, grey) and expanded to RGB when a network reads them, so a colour is matched exactly. The square has side 5 and the circle radius 3. Each sprite moves on a straight line that is folded between the walls, so a bounce is exact. A pair of paths is drawn by rejection sampling on the exact per-frame gap until the requested duration (1 to 8 contact frames in one run) or the requested closest approach (0 to 6 empty pixels, no contact) is met. Half of the videos hold the event, three quarters of the others are near misses and the rest keep the sprites at least 7 pixels apart. The grey occluder is absent from 35 percent of the videos, aimed at the middle contact frame or at the closest approach in 40 percent, and placed at random in 25 percent. It is shown for 3 or more frames, it is opaque and it is drawn last, so the grey pixels are exactly the occluder.

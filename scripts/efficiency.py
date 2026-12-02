@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import sys
 import time
 from pathlib import Path
 
@@ -72,7 +73,7 @@ def run_one(work: Path, out: Path, n: int, seed: int, clean: bool = False) -> No
     aug_window, _, aug_clip = window_logits(second, test)
     _, _, window_labels = window_table(test)
     np.savez(
-        work / f"{stem(clean)}_n{n}_s{seed}.npz",
+        scores_path(work, n, seed, clean),
         base_window=base_window,
         aug_window=aug_window,
         base_clip=base_clip,
@@ -114,7 +115,45 @@ def stem(clean: bool) -> str:
     return "eff_clean" if clean else "eff"
 
 
+def scores_path(work: Path, n: int, seed: int, clean: bool = False) -> Path:
+    """Test-set scores of both detectors, which the aggregation reads."""
+    return work / f"{stem(clean)}_n{n}_s{seed}.npz"
+
+
+def run_is_done(work: Path, out: Path, n: int, seed: int, clean: bool = False) -> bool:
+    """A run is done when its log in out and its scores in work both exist."""
+    log = out / f"run_n{n}_s{seed}.json"
+    return log.exists() and scores_path(work, n, seed, clean).exists()
+
+
+def run_missing(work: Path, out: Path, clean: bool = False) -> list:
+    """Run every (N, seed) that is not done and return the pairs that ran."""
+    ran = []
+    for n in SIZES:
+        for seed in SEEDS:
+            if not run_is_done(work, out, n, seed, clean):
+                run_one(work, out, n, seed, clean)
+                ran.append((n, seed))
+    return ran
+
+
+def sizes_with_scores(work: Path, clean: bool = False) -> list:
+    """Sizes scored for every seed; a size missing some seeds or all of them stops."""
+    sizes = []
+    for n in SIZES:
+        paths = [scores_path(work, n, seed, clean) for seed in SEEDS]
+        missing = [p.name for p in paths if not p.exists()]
+        if missing and len(missing) < len(paths):
+            sys.exit(f"scores missing for N = {n}: {', '.join(missing)}")
+        if not missing:
+            sizes.append(n)
+    if not sizes:
+        sys.exit(f"no scores to aggregate in {work}")
+    return sizes
+
+
 def aggregate(work: Path, out: Path, clean: bool = False) -> None:
+    sizes = sizes_with_scores(work, clean)
     test = make_set("test", 2000)
     _, video_of_window, window_labels = window_table(test)
     window_counts = np.bincount(video_of_window)
@@ -133,11 +172,8 @@ def aggregate(work: Path, out: Path, clean: bool = False) -> None:
         )
 
     summary = {}
-    for n in SIZES:
-        paths = [work / f"{stem(clean)}_n{n}_s{s}.npz" for s in SEEDS]
-        if not all(p.exists() for p in paths):
-            continue
-        files = [np.load(p) for p in paths]
+    for n in sizes:
+        files = [np.load(scores_path(work, n, s, clean)) for s in SEEDS]
         base_w = np.stack([f["base_window"] for f in files])
         aug_w = np.stack([f["aug_window"] for f in files])
         base_c = np.stack([f["base_clip"] for f in files])
@@ -192,10 +228,7 @@ def main() -> None:
     if args.command == "run":
         run_one(args.work, out, args.n, args.seed, args.clean)
     if args.command == "all":
-        for n in SIZES:
-            for seed in SEEDS:
-                if not (out / f"run_n{n}_s{seed}.json").exists():
-                    run_one(args.work, out, n, seed, args.clean)
+        run_missing(args.work, out, args.clean)
     if args.command in ("aggregate", "all"):
         aggregate(args.work, out, args.clean)
 
