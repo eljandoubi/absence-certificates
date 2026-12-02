@@ -6,12 +6,13 @@
  "certified": 1150,
  "certified_that_hold_an_event": 153,
  "extras_used": 1150,
+ "extras_that_hold_an_event": 153,
  "extra_windows": 8103,
  "extra_windows_with_contact": 427,
  "auc_base": 0.9661039964304412,
  "auc_with_extras": 0.9571332347815057,
  "false_absence_base": 0.0,
  "false_absence_with_extras": 0.0010050251256281408,
- "seconds": 236.5,
- "load_average": 31.4
+ "seconds": 212.2,
+ "load_average": 23.5
 }

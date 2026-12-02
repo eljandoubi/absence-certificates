@@ -27,14 +27,14 @@ The five hypotheses and the rule that turns each table into a verdict were commi
 | H2, no tolerance | H2 with no tolerance: a mean above alpha contradicts it | contradicted | s1 alpha 0.05: 5.01 against 5.00 |
 | H3 | risk of the 1-frame bin exceeds alpha = 0.05 | supported | seed 0: 26.2 (re-split se 0.23); seed 1: 27.6 (re-split se 0.25); seed 2: 28.2 (re-split se 0.30) |
 | H4 | undecided share grows with occluded fraction (Spearman at least 0.8) | inconclusive | seed 0: 0.90; seed 1: 0.60; seed 2: 0.70 |
-| H5 | extra certified negatives raise window AUC at N = 100 by at least 0.02 | contradicted | -0.0335 [-0.0563, -0.0141] |
+| H5 | extra certified negatives raise window AUC at N = 100 by at least 0.02 | contradicted | -0.0335 [-0.0565, -0.0146] |
 <!-- end:verdicts -->
 
 - H1: the clip classifier calls 17.7, 21.4 and 19.2 percent of the events of one or two frames absent, and every interval contains 0.20.
 - H2: the mean test risk is at most alpha in eight of the nine cells. The ninth is 5.01 against 5.00 (seed 1, alpha 0.05). The excess of 0.01 points is below two re-split standard errors (0.14 points), so the registered rule gives no verdict. The second H2 row is not a hypothesis: it reads the same cells with no tolerance, and then that one cell makes the claim contradicted. The standard error comes from 200 overlapping re-splits of one pool and one model, so it measures the Monte Carlo error of the re-split average and not a sampling error.
 - H3: one-frame events carry a risk of 26.2 to 28.2 percent at alpha 0.05, more than five times the nominal level.
 - H4: the correlation is 0.90 for seed 0 and 0.60 and 0.70 for the others; the occlusion section shows why.
-- H5: the extra negatives lower the window AUC at N = 100 by 0.0335 (interval from -0.0563 to -0.0141), so the claim of a gain of at least 0.02 is contradicted.
+- H5: the extra negatives lower the window AUC at N = 100 by 0.0335 (interval from -0.0565 to -0.0146), so the claim of a gain of at least 0.02 is contradicted.
 
 ### Plain classifier
 
@@ -230,24 +230,24 @@ A first-stage window detector trained on N labelled videos is calibrated at alph
 <!-- table:efficiency -->
 | N | window AUC without | with extras | difference [95% interval] | miss at 10% undecided (%), without to with | difference in points [95% interval] | extra videos | extras holding an event (%) | extra windows with contact |
 |---|---|---|---|---|---|---|---|---|
-| 100 | 0.8614 | 0.8280 | -0.0335 [-0.0563, -0.0141] | 0.4 to 5.5 | +5.1 [+3.1, +7.7] | 1002 | 12.12 | 415 |
-| 300 | 0.9326 | 0.9178 | -0.0148 [-0.0205, -0.0085] | 0.0 to 0.4 | +0.4 [+0.0, +1.0] | 1118 | 12.79 | 457 |
-| 1000 | 0.9723 | 0.9669 | -0.0054 [-0.0094, -0.0005] | 0.0 to 0.1 | +0.1 [+0.0, +0.3] | 1130 | 11.70 | 371 |
+| 100 | 0.8614 | 0.8280 | -0.0335 [-0.0565, -0.0146] | 0.4 to 5.5 | +5.1 [+3.0, +7.8] | 1002 | 12.12 | 415 |
+| 300 | 0.9326 | 0.9178 | -0.0148 [-0.0208, -0.0088] | 0.0 to 0.4 | +0.4 [+0.0, +0.9] | 1118 | 12.79 | 457 |
+| 1000 | 0.9723 | 0.9669 | -0.0054 [-0.0098, -0.0004] | 0.0 to 0.1 | +0.1 [+0.0, +0.3] | 1130 | 11.70 | 371 |
 <!-- end:efficiency -->
 
-The extra negatives lower the window AUC at every N: by 0.0335 at N = 100, the setting of H5, by 0.0148 at N = 300 and by 0.0054 at N = 1,000, and every interval lies below zero. At 10 percent undecided, the share of test events declared absent at N = 100 goes from 0.4 to 5.5 percent.
+The extra negatives lower the window AUC at every N: by 0.0335 at N = 100, the setting of H5, by 0.0148 at N = 300 and by 0.0054 at N = 1,000. Every interval lies below zero, and the upper end at N = 1,000 is -0.0004. At 10 percent undecided, the share of test events declared absent at N = 100 goes from 0.4 to 5.5 percent.
 
 The guarantee bounds the share of events that get certified. It says nothing about the share of events among the certified videos, and 11.70 to 12.79 percent of them hold an event. Between 371 and 457 of the extra windows contain contact and are labelled as negatives. The certified videos are also the ones that the first detector scores low and whose every window is observable, so most of them are easy negatives.
 
-The control repeats the N = 100 runs after removing the certified videos that hold an event. It uses the simulator labels, which a real pipeline does not have. The share column still counts the certified videos before the removal.
+The control repeats the N = 100 runs after removing the certified videos that hold an event. It uses the simulator labels, which a real pipeline does not have.
 
 <!-- table:efficiency_clean -->
 | N | window AUC without | with extras | difference [95% interval] | miss at 10% undecided (%), without to with | difference in points [95% interval] | extra videos | extras holding an event (%) | extra windows with contact |
 |---|---|---|---|---|---|---|---|---|
-| 100 | 0.8614 | 0.8773 | +0.0158 [+0.0045, +0.0285] | 0.4 to 0.9 | +0.6 [+0.0, +1.3] | 882 | 12.12 | 0 |
+| 100 | 0.8614 | 0.8773 | +0.0158 [+0.0037, +0.0282] | 0.4 to 0.9 | +0.6 [+0.0, +1.3] | 882 | 0.00 | 0 |
 <!-- end:efficiency_clean -->
 
-With those videos removed, the extras raise the window AUC by 0.0158 (interval from 0.0045 to 0.0285), a mean gain below the 0.02 of H5. The share of test events declared absent at 10 percent undecided still rises, from 0.4 to 0.9 percent. This is consistent with the certified videos that hold an event contributing to the loss in the main table, but the control changes more than that. It also makes the set of extras smaller and changes its composition: the table gives the videos and the windows of both runs, and the windows with contact, which the main runs label as negatives, are all gone. The extras also differ from the labelled videos in the occluder. Grey shows in 7.5 percent of the windows of the unlabelled videos that the pixel rule accepts, which is the pool the extras come from, and in 50.0 to 60.6 percent of the positive windows of the labelled videos at N = 100. The second detector can use that as a cue for contact.
+With those videos removed, the extras raise the window AUC by 0.0158 (interval from 0.0037 to 0.0282), a mean gain below the 0.02 of H5. The share of test events declared absent at 10 percent undecided still rises, from 0.4 to 0.9 percent. This is consistent with the certified videos that hold an event contributing to the loss in the main table, but the control changes more than that. It also makes the set of extras smaller and changes its composition: the table gives the videos and the windows of both runs, and the windows with contact, which the main runs label as negatives, are all gone. The extras also differ from the labelled videos in the occluder. Grey shows in 7.5 percent of the windows of the unlabelled videos that the pixel rule accepts, which is the pool the extras come from, and in 50.0 to 60.6 percent of the positive windows of the labelled videos at N = 100. The second detector can use that as a cue for contact.
 
 <!-- table:efficiency_extras -->
 | seed | extra videos, main | extra videos, control | extra windows, main | extra windows, control | windows with contact, main | windows with contact, control |
@@ -311,7 +311,7 @@ Videos are generated on the fly from a seed and are never written to disk; `$WOR
 
 **Pooled intervals.** For one bin of the pool, each event has three outcomes, missed or not, one per seed. The pooled rate is the number of misses over three times the number of events. Its interval resamples the events of the bin with replacement, keeps the three outcomes of a drawn event together and takes the 2.5th and 97.5th percentiles of the pooled rate over 2,000 replicates (`scripts/pooled_intervals.py`, generator seed 0). An exact binomial interval on the pooled counts would treat the three outcomes of an event as three independent trials and come out too narrow. The interval does not cover the variation between training runs. H1 uses one exact Clopper-Pearson interval per seed, which treats the events of that seed as independent trials for the trained network.
 
-**Data efficiency.** A first-stage window detector trained on N labelled videos is calibrated at $\alpha = 0.05$ on 800 other labelled videos (the `calib` stream, whose labels are not counted in N). It certifies clips of 5,000 unlabelled videos, at most 3,000 of which are kept. A second detector with the same seed and step budget trains on the N labelled videos plus every window of the kept videos as negatives. Both detectors are scored on 2,000 test videos. The paired differences come with a bootstrap over test videos and seeds (2,000 replicates). "Miss at 10 percent undecided" is the share of test events declared absent at the largest threshold that leaves at most 10 percent of the test videos undecided. The control, added after the first N = 100 runs and noted in `docs/hypotheses.md`, repeats the N = 100 runs with the certified videos that hold an event removed. It reads the simulator labels, which no real pipeline has.
+**Data efficiency.** A first-stage window detector trained on N labelled videos is calibrated at $\alpha = 0.05$ on 800 other labelled videos (the `calib` stream, whose labels are not counted in N). It certifies clips of 5,000 unlabelled videos, at most 3,000 of which are kept. A second detector with the same seed and step budget trains on the N labelled videos plus every window of the kept videos as negatives. Both detectors are scored on 2,000 test videos. The paired differences come with a bootstrap that resamples the 2,000 test videos, each with all its windows for the window AUC, and the seeds (2,000 replicates). "Miss at 10 percent undecided" is the share of test events declared absent at the largest threshold that leaves at most 10 percent of the test videos undecided. The control, added after the first N = 100 runs and noted in `docs/hypotheses.md`, repeats the N = 100 runs with the certified videos that hold an event removed. It reads the simulator labels, which no real pipeline has.
 
 **Mutation check.** `scripts/mutants.py` applies 51 hand-made faults, one at a time, to the package or to a script in a copy of the repository without its history, and runs the tests on the copy until one fails. The copy is run once without a fault first and has to pass. One test, which checks that each fault text occurs once in the source, reads the changed copy and is skipped. `results/mutants.txt` lists the failing test of each fault.
 

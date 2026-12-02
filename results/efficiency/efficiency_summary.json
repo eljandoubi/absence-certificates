@@ -7,8 +7,8 @@
   ],
   "auc_difference_mean": -0.0334734296176159,
   "auc_difference_interval": [
-   -0.05632798876068311,
-   -0.01414780098236227
+   -0.056466328860295435,
+   -0.014632141757151574
   ],
   "false_absence_difference_per_seed": [
    0.042211055276381915,
@@ -17,8 +17,8 @@
   ],
   "false_absence_difference_mean": 0.05092127303182579,
   "false_absence_difference_interval": [
-   0.03054982979977288,
-   0.07677170136896154
+   0.03017941501553454,
+   0.07784785808442343
   ]
  },
  "300": {
@@ -29,8 +29,8 @@
   ],
   "auc_difference_mean": -0.014797440978500406,
   "auc_difference_interval": [
-   -0.020490593379673253,
-   -0.008471654698511128
+   -0.02079152760379615,
+   -0.008837491325844797
   ],
   "false_absence_difference_per_seed": [
    0.004020100502512563,
@@ -40,7 +40,7 @@
   "false_absence_difference_mean": 0.003685092127303183,
   "false_absence_difference_interval": [
    0.0,
-   0.009505839700833258
+   0.009354008830669459
   ]
  },
  "1000": {
@@ -51,8 +51,8 @@
   ],
   "auc_difference_mean": -0.005414452996166053,
   "auc_difference_interval": [
-   -0.009397808509411652,
-   -0.00045167692834645107
+   -0.009828299631817217,
+   -0.00044168824475358543
   ],
   "false_absence_difference_per_seed": [
    0.0010050251256281408,
@@ -62,7 +62,7 @@
   "false_absence_difference_mean": 0.0010050251256281408,
   "false_absence_difference_interval": [
    0.0,
-   0.0026615437793082487
+   0.002904872350270966
   ]
  }
 }
