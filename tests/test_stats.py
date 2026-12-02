@@ -124,6 +124,56 @@ def test_bootstrap_difference_is_zero_for_equal_scores_and_large_for_a_perfect_o
     assert 0.3 < better.mean() < 0.7
 
 
+def mean_over_picked(scores, picked):
+    return scores[picked].mean()
+
+
+def test_bootstrap_difference_draws_units_with_replacement():
+    values = np.arange(50, dtype=float)
+    out = bootstrap_difference(
+        mean_over_picked,
+        np.zeros((1, 50)),
+        values[None, :],
+        np.ones(50, dtype=int),
+        np.random.default_rng(0),
+        reps=400,
+    )
+    # the mean of 50 draws from 0..49 has variance (50**2 - 1) / 12 / 50
+    assert out.mean() == pytest.approx(24.5, abs=0.5)
+    assert out.std() == pytest.approx(np.sqrt((50**2 - 1) / 12 / 50), rel=0.15)
+
+
+def test_bootstrap_difference_draws_seeds_with_replacement():
+    by_seed = np.repeat([0.0, 10.0, 20.0], 5).reshape(3, 5)
+    out = bootstrap_difference(
+        mean_over_picked,
+        np.zeros((3, 5)),
+        by_seed,
+        np.ones(5, dtype=int),
+        np.random.default_rng(0),
+        reps=300,
+    )
+    # the mean of three draws from {0, 10, 20} has variance (200 / 3) / 3
+    assert out.mean() == pytest.approx(10.0, abs=1.0)
+    assert out.std() == pytest.approx(np.sqrt(200 / 3 / 3), rel=0.2)
+
+
+def test_bootstrap_difference_keeps_the_rows_of_a_unit_together():
+    counts = np.array([1, 3, 2])
+    scores = np.array([[10.0, 20.0, 20.0, 20.0, 30.0, 30.0]])
+
+    def total(scores, picked):
+        return scores[picked].sum()
+
+    out = bootstrap_difference(
+        total, np.zeros((1, 6)), scores, counts, np.random.default_rng(0), reps=100
+    )
+    # the units weigh 10, 60 and 60, so three draws weigh 180 - 50 * (units of 10)
+    weights = set(out.tolist())
+    assert weights <= {30.0, 80.0, 130.0, 180.0}
+    assert len(weights) >= 3
+
+
 def test_clustered_rate_counts_every_outcome_of_every_row():
     outcomes = [[1, 0, 0, 0], [1, 0, 0, 0], [1, 0, 0, 1]]
     cell = clustered_rate(outcomes, np.random.default_rng(0), reps=50)
