@@ -1,0 +1,182 @@
+"""Do clips certified absent by a first-stage detector help a second detector?"""
+
+import argparse
+import json
+import os
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from absentcert.analysis import to_jsonable
+from absentcert.dataset import make_set, window_table
+from absentcert.models import window_logits
+from absentcert.runs import SEEDS, STEPS, load_net
+from absentcert.stats import (
+    auc,
+    bootstrap_difference,
+    conformal_threshold,
+    false_absence_at_undecided,
+)
+from absentcert.training import train_window_detector
+
+ALPHA = 0.05
+UNDECIDED_SHARE = 0.10
+UNLABELLED = 5000
+CHUNK = 1000
+EXTRA_CAP = 3000
+SIZES = (100, 300, 1000)
+REPS = 2000
+
+
+def certify_pool(first, lam: float):
+    """Videos of the unlabelled stream that the first detector certifies absent."""
+    extras = None
+    seen = certified = events_inside = 0
+    for start in range(0, UNLABELLED, CHUNK):
+        chunk = make_set("unlabelled", CHUNK, start)
+        _, _, clip = window_logits(first, chunk)
+        keep = (clip <= lam) & chunk.observable
+        seen += len(chunk)
+        certified += int(keep.sum())
+        events_inside += int((keep & chunk.happened).sum())
+        room = EXTRA_CAP - (0 if extras is None else len(extras))
+        part = chunk.take(np.flatnonzero(keep)[:room])
+        extras = part if extras is None else extras.concat(part)
+    return extras, seen, certified, events_inside
+
+
+def run_one(work: Path, out: Path, n: int, seed: int) -> None:
+    started = time.time()
+    first = load_net(work, "window", n, seed)
+    calib = make_set("calib", 800)
+    _, _, calib_clip = window_logits(first, calib)
+    events = calib.happened
+    lam = conformal_threshold(calib_clip[events], calib.observable[events], ALPHA)
+    extras, seen, certified, events_inside = certify_pool(first, lam)
+    _, _, extra_labels = window_table(extras)
+    train = make_set(f"train{seed}", n)
+    second, _ = train_window_detector(
+        train.concat(extras), STEPS[n], seed, n_labelled=n
+    )
+    test = make_set("test", 2000)
+    base_window, _, base_clip = window_logits(first, test)
+    aug_window, _, aug_clip = window_logits(second, test)
+    _, _, window_labels = window_table(test)
+    np.savez(
+        work / f"eff_n{n}_s{seed}.npz",
+        base_window=base_window,
+        aug_window=aug_window,
+        base_clip=base_clip,
+        aug_clip=aug_clip,
+    )
+    result = {
+        "n": n,
+        "seed": seed,
+        "lambda": None if not np.isfinite(lam) else float(lam),
+        "unlabelled": seen,
+        "certified": certified,
+        "certified_that_hold_an_event": events_inside,
+        "extras_used": len(extras),
+        "extra_windows": len(extra_labels),
+        "extra_windows_with_contact": int(extra_labels.sum()),
+        "auc_base": auc(base_window, window_labels),
+        "auc_with_extras": auc(aug_window, window_labels),
+        "false_absence_base": false_absence_at_undecided(
+            base_clip, test.observable, test.happened, UNDECIDED_SHARE
+        ),
+        "false_absence_with_extras": false_absence_at_undecided(
+            aug_clip, test.observable, test.happened, UNDECIDED_SHARE
+        ),
+        "seconds": round(time.time() - started, 1),
+        "load_average": round(os.getloadavg()[0], 1),
+    }
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"run_n{n}_s{seed}.json").write_text(
+        json.dumps(to_jsonable(result), indent=1) + "\n"
+    )
+    print(n, seed, result["auc_base"], result["auc_with_extras"], flush=True)
+
+
+def interval(values) -> list:
+    return np.quantile(values, [0.025, 0.975]).tolist()
+
+
+def aggregate(work: Path, out: Path) -> None:
+    test = make_set("test", 2000)
+    _, video_of_window, window_labels = window_table(test)
+    window_counts = np.bincount(video_of_window)
+    video_counts = np.ones(len(test), dtype=int)
+    rng = np.random.default_rng(0)
+
+    def window_auc(scores, picked):
+        return auc(scores[picked], window_labels[picked])
+
+    def false_absence(scores, picked):
+        return false_absence_at_undecided(
+            scores[picked],
+            test.observable[picked],
+            test.happened[picked],
+            UNDECIDED_SHARE,
+        )
+
+    summary = {}
+    for n in SIZES:
+        files = [np.load(work / f"eff_n{n}_s{s}.npz") for s in SEEDS]
+        base_w = np.stack([f["base_window"] for f in files])
+        aug_w = np.stack([f["aug_window"] for f in files])
+        base_c = np.stack([f["base_clip"] for f in files])
+        aug_c = np.stack([f["aug_clip"] for f in files])
+        everything = np.arange(base_w.shape[1])
+        everyone = np.arange(len(test))
+        auc_diff = [
+            window_auc(a, everything) - window_auc(b, everything)
+            for b, a in zip(base_w, aug_w, strict=True)
+        ]
+        fa_diff = [
+            false_absence(a, everyone) - false_absence(b, everyone)
+            for b, a in zip(base_c, aug_c, strict=True)
+        ]
+        boot_auc = bootstrap_difference(
+            window_auc, base_w, aug_w, window_counts, rng, REPS
+        )
+        boot_fa = bootstrap_difference(
+            false_absence, base_c, aug_c, video_counts, rng, REPS
+        )
+        summary[str(n)] = {
+            "auc_difference_per_seed": auc_diff,
+            "auc_difference_mean": float(np.mean(auc_diff)),
+            "auc_difference_interval": interval(boot_auc),
+            "false_absence_difference_per_seed": fa_diff,
+            "false_absence_difference_mean": float(np.mean(fa_diff)),
+            "false_absence_difference_interval": interval(boot_fa),
+        }
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / "efficiency_summary.json"
+    path.write_text(json.dumps(to_jsonable(summary), indent=1) + "\n")
+    print(path)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=["run", "aggregate", "all"])
+    parser.add_argument("--work", type=Path, required=True, help="weights folder")
+    parser.add_argument("--out", type=Path, default=Path("results/efficiency"))
+    parser.add_argument("--n", type=int)
+    parser.add_argument("--seed", type=int)
+    args = parser.parse_args()
+    torch.set_num_threads(4)
+    if args.command == "run":
+        run_one(args.work, args.out, args.n, args.seed)
+    if args.command == "all":
+        for seed in SEEDS:
+            for n in SIZES:
+                if not (args.out / f"run_n{n}_s{seed}.json").exists():
+                    run_one(args.work, args.out, n, seed)
+    if args.command in ("aggregate", "all"):
+        aggregate(args.work, args.out)
+
+
+if __name__ == "__main__":
+    main()
