@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from absentcert import verdicts
-from absentcert.analysis import DURATION_LABELS, OCCLUSION_LABELS
+from absentcert.analysis import DURATION_LABELS, GAP_LABELS, OCCLUSION_LABELS
 from absentcert.runs import SEEDS, TRAIN_SIZES
 from absentcert.stats import clopper_pearson
 
@@ -240,6 +240,13 @@ def section_conformal(results: Path) -> str:
             (seed,) + tuple(pct(c["flagged_by_occlusion"][b]) for b in OCCLUSION_LABELS)
         ),
     )
+    by_gap = seed_rows(
+        conformal,
+        ("0.05",),
+        lambda seed, c: (
+            (seed,) + tuple(pct(c["certified_by_gap"][b]) for b in GAP_LABELS)
+        ),
+    )
     by_model = []
     for kind, n in product(KINDS, TRAIN_SIZES):
         cells = [conformal[m]["0.05"] for m in names_present(conformal, kind, n)]
@@ -275,6 +282,8 @@ def section_conformal(results: Path) -> str:
             + table(["seed"] + list(OCCLUSION_LABELS), certified),
             "videos flagged as happened (%) at alpha = 0.05, by occlusion\n\n"
             + table(["seed"] + list(OCCLUSION_LABELS), flagged),
+            "absent videos certified absent (%) at alpha = 0.05, by closest gap\n\n"
+            + table(["seed"] + list(GAP_LABELS), by_gap),
             "alpha = 0.05, mean over seeds, by model\n\n"
             + table(
                 [
