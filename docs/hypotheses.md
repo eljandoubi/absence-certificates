@@ -104,3 +104,17 @@ the old text kept.
   was reproduced. The interval of H5 moved from -0.0563 to -0.0141 to -0.0565
   to -0.0146. The rule of H5, its threshold of 0.02 and its verdict
   (contradicted) are unchanged.
+- 2026-12-02, after the third review: the standard error of a duration bin in
+  `summarise` divides the standard deviation by the root of the number of
+  re-splits that measure the bin, which is 200 in every stored cell (the emptiest
+  bin of any of the 200 test splits still holds 117 events), so no stored number
+  changes. The rules of H2 and H3 are unchanged.
+- 2026-12-02, after the third review: a diagnostic is added, `scripts/shortcut.py`.
+  The generator draws the speed of the sprites from a range that depends on the
+  kind of video, so motion alone may separate events from absent videos. The
+  script scores the event label from the motion of the sprites in the first three
+  frames, with a logistic model fitted on 2,000 `val` videos, on the 2,000 `test`
+  videos. It is not a hypothesis, has no threshold and leaves H1 to H5 and their
+  verdicts unchanged. A probe of the review, the displacement of the blue centroid
+  on two subsets of 100 test videos, gave AUCs of 0.66 and 0.65 before the script
+  was run.
