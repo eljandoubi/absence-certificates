@@ -309,7 +309,7 @@ def section_efficiency(results: Path) -> str:
         "extra windows with contact",
     ]
     rows = []
-    for n in ("100", "300", "1000"):
+    for n in summary:
         paths = sorted((results / "efficiency").glob(f"run_n{n}_s*.json"))
         runs = [json.loads(p.read_text()) for p in paths]
         s = summary[n]

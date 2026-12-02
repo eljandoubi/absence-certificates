@@ -123,7 +123,10 @@ def aggregate(work: Path, out: Path) -> None:
 
     summary = {}
     for n in SIZES:
-        files = [np.load(work / f"eff_n{n}_s{s}.npz") for s in SEEDS]
+        paths = [work / f"eff_n{n}_s{s}.npz" for s in SEEDS]
+        if not all(p.exists() for p in paths):
+            continue
+        files = [np.load(p) for p in paths]
         base_w = np.stack([f["base_window"] for f in files])
         aug_w = np.stack([f["aug_window"] for f in files])
         base_c = np.stack([f["base_clip"] for f in files])
@@ -170,8 +173,8 @@ def main() -> None:
     if args.command == "run":
         run_one(args.work, args.out, args.n, args.seed)
     if args.command == "all":
-        for seed in SEEDS:
-            for n in SIZES:
+        for n in SIZES:
+            for seed in SEEDS:
                 if not (args.out / f"run_n{n}_s{seed}.json").exists():
                     run_one(args.work, args.out, n, seed)
     if args.command in ("aggregate", "all"):
