@@ -232,6 +232,13 @@ def section_conformal(results: Path) -> str:
             + tuple(pct(c["certified_by_occlusion"][b]) for b in OCCLUSION_LABELS)
         ),
     )
+    flagged = seed_rows(
+        conformal,
+        ("0.05",),
+        lambda seed, c: (
+            (seed,) + tuple(pct(c["flagged_by_occlusion"][b]) for b in OCCLUSION_LABELS)
+        ),
+    )
     by_model = []
     for kind, n in product(KINDS, TRAIN_SIZES):
         cells = [conformal[m]["0.05"] for m in names_present(conformal, kind, n)]
@@ -265,6 +272,8 @@ def section_conformal(results: Path) -> str:
             + table(["seed"] + list(OCCLUSION_LABELS) + ["Spearman"], occlusion),
             "absent videos certified absent (%) at alpha = 0.05, by occlusion\n\n"
             + table(["seed"] + list(OCCLUSION_LABELS), certified),
+            "videos flagged as happened (%) at alpha = 0.05, by occlusion\n\n"
+            + table(["seed"] + list(OCCLUSION_LABELS), flagged),
             "alpha = 0.05, mean over seeds, by model\n\n"
             + table(
                 [

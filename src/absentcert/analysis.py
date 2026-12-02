@@ -131,6 +131,10 @@ def evaluate_split(decision, labels: dict, test) -> dict:
         "videos_by_occlusion": [
             int((by_occlusion == i).sum()) for i in range(len(OCCLUSION_LABELS))
         ],
+        "flagged_by_occlusion": [
+            masked_mean(flagged, by_occlusion == i)
+            for i in range(len(OCCLUSION_LABELS))
+        ],
         "certified_by_occlusion": [
             masked_mean(certified, absent & (by_occlusion == i))
             for i in range(len(OCCLUSION_LABELS))
@@ -204,6 +208,9 @@ def summarise(rows: list, alpha: float) -> dict:
         ),
         "videos_by_occlusion": dict(
             zip(OCCLUSION_LABELS, videos.tolist(), strict=True)
+        ),
+        "flagged_by_occlusion": dict(
+            zip(OCCLUSION_LABELS, _mean(rows, "flagged_by_occlusion"), strict=True)
         ),
         "undecided_occlusion_spearman": occlusion_spearman(undecided, videos),
         "certified_by_occlusion": dict(

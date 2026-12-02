@@ -72,3 +72,9 @@ the old text kept.
   Contradicted: interval upper end below 0.02. Otherwise inconclusive.
 - Secondary, not a hypothesis: the same difference for N = 300 and N = 1,000, and the
   false-absence rate at an undecided share of 0.10.
+
+## Changes after registration
+
+- 2026-12-02, after a smoke run of the evaluation on the N = 100 models and before the
+  final evaluation: the report also lists the share of videos flagged as happened by
+  occluded fraction, to read H4. It does not change H4, its measure or its threshold.
