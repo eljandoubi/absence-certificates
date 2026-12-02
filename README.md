@@ -265,7 +265,7 @@ A control that removes the same number of videos at random, instead of the ones 
 - `scripts/`: `grid.sh` and `train.py` train the models, `evaluate.py` scores the pool, `pooled_intervals.py` gives the intervals of the pooled miss rates, `calibrate.py` runs the re-splits, `efficiency.py` runs the data efficiency experiment, `report.py` prints and fills the tables, `figures.py` draws the figures, `mutants.py` applies hand-made faults to a copy of the code.
 - `docs/hypotheses.md`: the five hypotheses, committed before any evaluation script ran.
 - `results/`: the JSON files, the figures and the mutation check behind every number above.
-- `tests/`: hand-calculated expectations for the geometry, the rules, the threshold, the intervals and the report.
+- `tests/`: hand-calculated expectations for the geometry, the rules, the threshold, the intervals and the report, and tests of when the scripts run a job, skip it or stop.
 
 ## Reproduce
 
@@ -310,7 +310,7 @@ Videos are generated on the fly from a seed and are never written to disk; `$WOR
 
 **Data efficiency.** A first-stage window detector trained on N labelled videos is calibrated at $\alpha = 0.05$ on 800 other labelled videos (the `calib` stream, whose labels are not counted in N). It certifies clips of 5,000 unlabelled videos, at most 3,000 of which are kept. A second detector with the same seed and step budget trains on the N labelled videos plus every window of the kept videos as negatives. Both detectors are scored on 2,000 test videos. The paired differences come with a bootstrap over test videos and seeds (2,000 replicates). "Miss at 10 percent undecided" is the share of test events declared absent at the largest threshold that leaves at most 10 percent of the test videos undecided. The control, added after the first N = 100 runs and noted in `docs/hypotheses.md`, repeats the N = 100 runs with the certified videos that hold an event removed. It reads the simulator labels, which no real pipeline has.
 
-**Mutation check.** `scripts/mutants.py` applies 25 hand-made faults, one at a time, to a copy of the code and runs the tests on the copy until one fails. The copy is run once without a fault first and has to pass. One test, which checks that each fault text occurs once in the source, reads the changed copy and is skipped. `results/mutants.txt` lists the failing test of each fault.
+**Mutation check.** `scripts/mutants.py` applies 51 hand-made faults, one at a time, to the package or to a script in a copy of the repository without its history, and runs the tests on the copy until one fails. The copy is run once without a fault first and has to pass. One test, which checks that each fault text occurs once in the source, reads the changed copy and is skipped. `results/mutants.txt` lists the failing test of each fault.
 
 ## Limits
 

@@ -84,7 +84,7 @@ def test_without_events_keeps_only_the_videos_that_hold_none():
 def test_every_mutant_targets_exactly_one_place():
     mutants = load_script("mutants")
     for name, filename, old, new in mutants.MUTANTS:
-        text = (ROOT / "src" / "absentcert" / filename).read_text()
+        text = mutants.source_path(ROOT, filename).read_text()
         assert text.count(old) == 1, name
         assert old != new, name
 
@@ -184,10 +184,15 @@ def test_grid_force_trains_every_model_again(tmp_path):
     assert len(calls) == len(GRID_JOBS)
 
 
-def test_grid_fails_when_training_fails_or_leaves_no_checkpoint(tmp_path):
-    done, _ = run_grid(tmp_path, tmp_path / "first", PYTHON="false")
+def test_grid_stops_when_a_job_fails_although_an_old_checkpoint_is_there(tmp_path):
+    work = tmp_path / "work"
+    save_checkpoints(work, GRID_JOBS)
+    done, _ = run_grid(tmp_path, work, PYTHON="false", FORCE="1")
     assert done.returncode != 0
-    done, calls = run_grid(tmp_path, tmp_path / "second", FAKE_NO_CHECKPOINT="1")
+
+
+def test_grid_fails_when_a_job_leaves_no_checkpoint(tmp_path):
+    done, calls = run_grid(tmp_path, tmp_path / "work", FAKE_NO_CHECKPOINT="1")
     assert done.returncode != 0
     assert "no checkpoint" in done.stderr
     assert len(calls) == 1

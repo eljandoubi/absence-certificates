@@ -1,4 +1,4 @@
-"""Apply hand-made faults one at a time to a copy of the package and run the tests."""
+"""Apply hand-made faults one at a time to a copy of the code and run the tests."""
 
 import argparse
 import os
@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # reads the mutated copy of src, so it fails on every fault
 GUARD = "tests/test_scripts.py::test_every_mutant_targets_exactly_one_place"
 
-# (name, file under src/absentcert, text that occurs once, replacement)
+# (name, file under src/absentcert or scripts/NAME, text that occurs once, replacement)
 MUTANTS = [
     ("disk radius is strict", "canvas.py", "<= radius**2", "< radius**2"),
     ("gap off by one", "geometry.py", "(distance - 1)", "(distance)"),
@@ -146,7 +146,166 @@ MUTANTS = [
         "if mean_risk[i] > alpha:",
         "if mean_risk[i] >= alpha:",
     ),
+    (
+        "grid trusts the training log",
+        "scripts/grid.sh",
+        'if [ -z "$FORCE" ] && [ -s "$checkpoint" ]; then',
+        'if [ -z "$FORCE" ] && [ -f "results/train/${kind}_n${n}_s${seed}.json" ];'
+        " then",
+    ),
+    (
+        "grid accepts an empty checkpoint",
+        "scripts/grid.sh",
+        'if [ -z "$FORCE" ] && [ -s "$checkpoint" ]; then',
+        'if [ -z "$FORCE" ] && [ -e "$checkpoint" ]; then',
+    ),
+    (
+        "grid ignores FORCE",
+        "scripts/grid.sh",
+        'if [ -z "$FORCE" ] && [ -s "$checkpoint" ]; then',
+        'if [ -s "$checkpoint" ]; then',
+    ),
+    (
+        "grid looks for another checkpoint name",
+        "scripts/grid.sh",
+        'checkpoint="$work/${kind}_n${n}_s${seed}.pt"',
+        'checkpoint="$work/${kind}_n${n}_s${seed}.pth"',
+    ),
+    (
+        "grid does not check the checkpoint after training",
+        "scripts/grid.sh",
+        'if [ ! -s "$checkpoint" ]; then',
+        "if false; then",
+    ),
+    ("grid goes on after a failed job", "scripts/grid.sh", "set -e\n", ""),
+    (
+        "training leaves the checkpoint under its partial name",
+        "scripts/train.py",
+        "    partial.replace(checkpoint)\n",
+        "",
+    ),
+    (
+        "efficiency run is done with its log alone",
+        "scripts/efficiency.py",
+        "return log.exists() and scores_path(work, n, seed, clean).exists()",
+        "return log.exists()",
+    ),
+    (
+        "efficiency run is done with its log or its scores",
+        "scripts/efficiency.py",
+        "return log.exists() and scores_path(work, n, seed, clean).exists()",
+        "return log.exists() or scores_path(work, n, seed, clean).exists()",
+    ),
+    (
+        "control scores kept under the main name",
+        "scripts/efficiency.py",
+        'return work / f"{stem(clean)}_n{n}_s{seed}.npz"',
+        'return work / f"eff_n{n}_s{seed}.npz"',
+    ),
+    (
+        "all runs the runs that are done",
+        "scripts/efficiency.py",
+        "if not run_is_done(work, out, n, seed, clean):",
+        "if run_is_done(work, out, n, seed, clean):",
+    ),
+    (
+        "aggregate goes on without scores",
+        "scripts/efficiency.py",
+        "if not sizes:",
+        "if False:",
+    ),
+    (
+        "aggregate skips a partly scored size",
+        "scripts/efficiency.py",
+        "if missing and len(missing) < len(paths):",
+        "if False:",
+    ),
+    (
+        "H2 contradicted at equality",
+        "verdicts.py",
+        'if any(c["mean"] > c["alpha"] + tolerance * c["mc_se"] for c in cells):',
+        'if any(c["mean"] >= c["alpha"] + tolerance * c["mc_se"] for c in cells):',
+    ),
+    (
+        "H2 tolerance fixed at two",
+        "verdicts.py",
+        'c["alpha"] + tolerance * c["mc_se"]',
+        'c["alpha"] + 2 * c["mc_se"]',
+    ),
+    (
+        "re-split standard error without the root",
+        "analysis.py",
+        '"risk_resplit_mc_se": float(risk.std(ddof=1) / np.sqrt(reps)),',
+        '"risk_resplit_mc_se": float(risk.std(ddof=1) / reps),',
+    ),
+    (
+        "a logit of zero is called present",
+        "analysis.py",
+        "return np.asarray(logit) <= 0",
+        "return np.asarray(logit) < 0",
+    ),
+    (
+        "pooled bins count absent videos",
+        "analysis.py",
+        'missed[:, labels["happened"] & (bins == i)]',
+        "missed[:, bins == i]",
+    ),
+    (
+        "pooled occlusion bins use the duration",
+        "analysis.py",
+        'occlusion_bin(labels["occluded_fraction"]),',
+        'duration_bin(labels["duration"]),',
+    ),
+    (
+        "clustered rate not divided by the rows",
+        "stats.py",
+        "rates = per_event[picks].mean(axis=1) / rows",
+        "rates = per_event[picks].mean(axis=1)",
+    ),
+    (
+        "clustered interval of 90 percent",
+        "stats.py",
+        "tail = (1 - level) / 2",
+        "tail = 1 - level",
+    ),
+    (
+        "no-tolerance row lists the wrong cells",
+        "scripts/report.py",
+        'above = [c for c in res["cells"] if c["mean"] > c["alpha"]]',
+        'above = [c for c in res["cells"] if c["mean"] < c["alpha"]]',
+    ),
+    (
+        "pooled empty cell shown as an interval",
+        "scripts/report.py",
+        'if cell["rate"] is None:',
+        "if False:",
+    ),
+    (
+        "extras table swaps main and control",
+        "scripts/report.py",
+        "tuple(run[k] for k in keys for run in (main, control))",
+        "tuple(run[k] for k in keys for run in (control, main))",
+    ),
+    (
+        "evaluate goes on without checkpoints",
+        "scripts/evaluate.py",
+        "if not found:",
+        "if False:",
+    ),
+    (
+        "calibrate goes on without scores",
+        "scripts/calibrate.py",
+        "if not found:",
+        "if False:",
+    ),
 ]
+
+
+def source_path(root: Path, filename: str) -> Path:
+    """Package files are named by their short name, script files as scripts/NAME."""
+    if filename.startswith("scripts/"):
+        return root / filename
+    return root / "src" / "absentcert" / filename
 
 
 def run_tests(work: Path) -> tuple[bool, str]:
@@ -184,6 +343,8 @@ def main() -> None:
         shutil.copytree(ROOT / "src", work / "src")
         shutil.copytree(ROOT / "tests", work / "tests")
         shutil.copytree(ROOT / "scripts", work / "scripts")
+        shutil.copytree(ROOT / "results", work / "results")
+        shutil.copy(ROOT / "README.md", work / "README.md")
         env = dict(os.environ, PYTHONPATH=str(work / "src"))
         where = subprocess.run(
             [sys.executable, "-c", "import absentcert; print(absentcert.__file__)"],
@@ -199,7 +360,7 @@ def main() -> None:
             sys.exit(f"the tests fail on the unchanged copy: {detail}")
         caught = 0
         for name, filename, old, new in MUTANTS:
-            path = work / "src" / "absentcert" / filename
+            path = source_path(work, filename)
             original = path.read_text()
             if original.count(old) != 1:
                 sys.exit(f"{name}: the text occurs {original.count(old)} times")
