@@ -50,7 +50,7 @@ The models score the pool at the default threshold, a probability of 0.5. The mi
 | window | 1000 | 3 | 0.983 | 7.8 | 2.0 | 0.2 | 2.5 | 15.2 |
 <!-- end:plain -->
 
-At N = 1,000 the clip classifier misses 12.3 percent of the events, 19.4 percent of those that last one or two frames and 7.9 percent of those that last five to eight. With 100 labelled videos it misses 30.9 percent, and its video AUC is 0.761 on average. The window detector is trained on the exact label of each window. It misses 2.5 percent of the events at N = 1,000 and calls 15.2 percent of the absent videos present, against 11.4 percent for the clip classifier.
+At N = 1,000 the clip classifier misses 12.3 percent of the events, 19.4 percent of those that last one or two frames and 7.9 percent of those that last five to eight. With 100 labelled videos it misses 30.9 percent, and its video AUC is 0.761 on average. The three seeds differ widely at that size: the miss rate runs from 10.7 to 58.6 percent and the video AUC from 0.570 to 0.858. The window detector is trained on the exact label of each window. It misses 2.5 percent of the events at N = 1,000 and calls 15.2 percent of the absent videos present, against 11.4 percent for the clip classifier.
 
 The next tables pool the three seeds at N = 1,000 and give exact Clopper-Pearson 95 percent intervals.
 
