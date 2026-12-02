@@ -417,3 +417,31 @@ def test_readme_tables_equal_the_report_output():
     for name in marked:
         body = report.SECTIONS[name](ROOT / "results")
         assert f"<!-- table:{name} -->\n{body}\n<!-- end:{name} -->" in readme, name
+
+
+def test_evaluate_stops_without_a_checkpoint_and_writes_nothing(tmp_path, monkeypatch):
+    evaluate = load_script("evaluate")
+    work, out = tmp_path / "work", tmp_path / "out"
+    work.mkdir()
+    argv = ["evaluate.py", "--work", str(work), "--out", str(out), "--sizes", "100"]
+    monkeypatch.setattr(sys, "argv", argv)
+    with pytest.raises(SystemExit) as stop:
+        evaluate.main()
+    assert stop.value.code
+    assert not out.exists()
+    assert list(work.iterdir()) == []
+
+
+def test_calibrate_stops_without_scores_and_keeps_the_results(tmp_path, monkeypatch):
+    calibrate = load_script("calibrate")
+    work, out = tmp_path / "work", tmp_path / "out"
+    work.mkdir()
+    out.mkdir()
+    study = out / "conformal.json"
+    study.write_text('{"window_n100_s0":{}}\n')
+    argv = ["calibrate.py", "--work", str(work), "--out", str(out)]
+    monkeypatch.setattr(sys, "argv", argv)
+    with pytest.raises(SystemExit) as stop:
+        calibrate.main()
+    assert stop.value.code
+    assert study.read_text() == '{"window_n100_s0":{}}\n'

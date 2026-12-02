@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -69,6 +70,15 @@ def main() -> None:
     parser.add_argument("--kinds", nargs="+", default=["window", "clip"])
     parser.add_argument("--sizes", nargs="+", type=int, default=list(TRAIN_SIZES))
     args = parser.parse_args()
+    found = [
+        (kind, n, seed)
+        for kind in args.kinds
+        for n in args.sizes
+        for seed in SEEDS
+        if (args.work / f"{run_name(kind, n, seed)}.pt").exists()
+    ]
+    if not found:
+        sys.exit(f"no checkpoint of the requested models in {args.work}")
     torch.set_num_threads(4)
     pool = make_set("pool", POOL_SIZE)
     labels = labels_of(pool)
@@ -78,26 +88,22 @@ def main() -> None:
         json.dumps(to_jsonable(composition(labels)), indent=1) + "\n"
     )
     table = {}
-    for kind in args.kinds:
-        for n in args.sizes:
-            for seed in SEEDS:
-                name = run_name(kind, n, seed)
-                if not (args.work / f"{name}.pt").exists():
-                    continue
-                net = load_net(args.work, kind, n, seed)
-                if kind == "clip":
-                    video = clip_logits(net, pool)
-                    np.savez(args.work / f"scores_{name}.npz", video=video)
-                else:
-                    window, window_video, video = window_logits(net, pool)
-                    np.savez(
-                        args.work / f"scores_{name}.npz",
-                        video=video,
-                        window=window,
-                        window_video=window_video,
-                    )
-                table[name] = plain_table(video, labels)
-                print(name, round(table[name]["auc"], 4), flush=True)
+    for kind, n, seed in found:
+        name = run_name(kind, n, seed)
+        net = load_net(args.work, kind, n, seed)
+        if kind == "clip":
+            video = clip_logits(net, pool)
+            np.savez(args.work / f"scores_{name}.npz", video=video)
+        else:
+            window, window_video, video = window_logits(net, pool)
+            np.savez(
+                args.work / f"scores_{name}.npz",
+                video=video,
+                window=window,
+                window_video=window_video,
+            )
+        table[name] = plain_table(video, labels)
+        print(name, round(table[name]["auc"], 4), flush=True)
     path = args.out / "plain_classifier.json"
     path.write_text(json.dumps(to_jsonable(table), separators=(",", ":")) + "\n")
     print(path)
