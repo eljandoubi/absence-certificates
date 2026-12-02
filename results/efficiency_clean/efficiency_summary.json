@@ -1,0 +1,24 @@
+{
+ "100": {
+  "auc_difference_per_seed": [
+   0.017294843333590548,
+   0.027060362139856076,
+   0.0031927831088801595
+  ],
+  "auc_difference_mean": 0.015849329527442262,
+  "auc_difference_interval": [
+   0.004489898308046568,
+   0.028467915726405488
+  ],
+  "false_absence_difference_per_seed": [
+   0.009045226130653266,
+   0.007035175879396987,
+   0.0010050251256281408
+  ],
+  "false_absence_difference_mean": 0.005695142378559464,
+  "false_absence_difference_interval": [
+   0.0,
+   0.013023782415917423
+  ]
+ }
+}
