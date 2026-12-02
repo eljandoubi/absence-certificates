@@ -1,0 +1,12 @@
+{
+  "kind": "window",
+  "n": 100,
+  "seed": 1,
+  "steps": 600,
+  "parameters": 65109,
+  "events": 39,
+  "loss_first_50": 0.6107334965467452,
+  "loss_last_50": 0.0032874156977050007,
+  "seconds": 49.2,
+  "load_average": 29.4
+}

@@ -1,0 +1,12 @@
+{
+  "kind": "clip",
+  "n": 300,
+  "seed": 1,
+  "steps": 900,
+  "parameters": 65109,
+  "events": 144,
+  "loss_first_50": 0.6802090799808502,
+  "loss_last_50": 0.000892723920987919,
+  "seconds": 83.5,
+  "load_average": 20.0
+}
