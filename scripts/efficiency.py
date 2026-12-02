@@ -47,7 +47,12 @@ def certify_pool(first, lam: float):
     return extras, seen, certified, events_inside
 
 
-def run_one(work: Path, out: Path, n: int, seed: int) -> None:
+def without_events(videos):
+    """The videos that hold no event, read from the simulator labels."""
+    return videos.take(np.flatnonzero(~videos.happened))
+
+
+def run_one(work: Path, out: Path, n: int, seed: int, clean: bool = False) -> None:
     started = time.time()
     first = load_net(work, "window", n, seed)
     calib = make_set("calib", 800)
@@ -55,6 +60,8 @@ def run_one(work: Path, out: Path, n: int, seed: int) -> None:
     events = calib.happened
     lam = conformal_threshold(calib_clip[events], calib.observable[events], ALPHA)
     extras, seen, certified, events_inside = certify_pool(first, lam)
+    if clean:
+        extras = without_events(extras)
     _, _, extra_labels = window_table(extras)
     train = make_set(f"train{seed}", n)
     second, _ = train_window_detector(
@@ -65,7 +72,7 @@ def run_one(work: Path, out: Path, n: int, seed: int) -> None:
     aug_window, _, aug_clip = window_logits(second, test)
     _, _, window_labels = window_table(test)
     np.savez(
-        work / f"eff_n{n}_s{seed}.npz",
+        work / f"{stem(clean)}_n{n}_s{seed}.npz",
         base_window=base_window,
         aug_window=aug_window,
         base_clip=base_clip,
@@ -103,7 +110,11 @@ def interval(values) -> list:
     return np.quantile(values, [0.025, 0.975]).tolist()
 
 
-def aggregate(work: Path, out: Path) -> None:
+def stem(clean: bool) -> str:
+    return "eff_clean" if clean else "eff"
+
+
+def aggregate(work: Path, out: Path, clean: bool = False) -> None:
     test = make_set("test", 2000)
     _, video_of_window, window_labels = window_table(test)
     window_counts = np.bincount(video_of_window)
@@ -123,7 +134,7 @@ def aggregate(work: Path, out: Path) -> None:
 
     summary = {}
     for n in SIZES:
-        paths = [work / f"eff_n{n}_s{s}.npz" for s in SEEDS]
+        paths = [work / f"{stem(clean)}_n{n}_s{s}.npz" for s in SEEDS]
         if not all(p.exists() for p in paths):
             continue
         files = [np.load(p) for p in paths]
@@ -165,20 +176,28 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["run", "aggregate", "all"])
     parser.add_argument("--work", type=Path, required=True, help="weights folder")
-    parser.add_argument("--out", type=Path, default=Path("results/efficiency"))
+    parser.add_argument("--out", type=Path)
     parser.add_argument("--n", type=int)
     parser.add_argument("--seed", type=int)
+    parser.add_argument(
+        "--clean",
+        action="store_true",
+        help="control: drop the certified videos that hold an event",
+    )
     args = parser.parse_args()
+    out = args.out or Path(
+        "results/efficiency_clean" if args.clean else "results/efficiency"
+    )
     torch.set_num_threads(4)
     if args.command == "run":
-        run_one(args.work, args.out, args.n, args.seed)
+        run_one(args.work, out, args.n, args.seed, args.clean)
     if args.command == "all":
         for n in SIZES:
             for seed in SEEDS:
-                if not (args.out / f"run_n{n}_s{seed}.json").exists():
-                    run_one(args.work, args.out, n, seed)
+                if not (out / f"run_n{n}_s{seed}.json").exists():
+                    run_one(args.work, out, n, seed, args.clean)
     if args.command in ("aggregate", "all"):
-        aggregate(args.work, args.out)
+        aggregate(args.work, out, args.clean)
 
 
 if __name__ == "__main__":

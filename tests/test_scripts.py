@@ -4,6 +4,8 @@ from pathlib import Path
 
 import numpy as np
 
+from absentcert.dataset import make_set
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -61,6 +63,15 @@ def test_pool_composition_on_five_hand_made_videos():
     assert out["share_determinable_absent"] == 2 / 3
     assert out["absent_determinable_not_observable"] == 1
     assert out["absent_observable_not_determinable"] == 0
+
+
+def test_without_events_keeps_only_the_videos_that_hold_none():
+    efficiency = load_script("efficiency")
+    videos = make_set("val", 40)
+    clean = efficiency.without_events(videos)
+    assert 0 < len(clean) < len(videos)
+    assert not clean.happened.any()
+    assert len(clean) == int((~videos.happened).sum())
 
 
 def test_every_mutant_targets_exactly_one_place():

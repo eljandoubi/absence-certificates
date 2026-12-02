@@ -64,6 +64,7 @@ def section_pool(results: Path) -> str:
     rows = [
         ("videos", pool["videos"]),
         ("events", pool["events"]),
+        ("absent videos", pool["videos"] - pool["events"]),
         ("events by duration, 1 / 2 / 3-4 / 5-8", counts(pool["events_by_duration"])),
         ("absent by closest gap, 0-1 / 2-3 / 4-6 / 7+", counts(pool["absent_by_gap"])),
         ("videos by occluded fraction, 5 bins", counts(pool["videos_by_occlusion"])),
@@ -299,8 +300,8 @@ def conformal_blocks(results: Path) -> dict:
     }
 
 
-def section_efficiency(results: Path) -> str:
-    summary = load(results / "efficiency" / "efficiency_summary.json")
+def section_efficiency(results: Path, folder: str = "efficiency") -> str:
+    summary = load(results / folder / "efficiency_summary.json")
     if summary is None:
         return "no efficiency results"
     headers = [
@@ -316,7 +317,7 @@ def section_efficiency(results: Path) -> str:
     ]
     rows = []
     for n in summary:
-        paths = sorted((results / "efficiency").glob(f"run_n{n}_s*.json"))
+        paths = sorted((results / folder).glob(f"run_n{n}_s*.json"))
         runs = [json.loads(p.read_text()) for p in paths]
         s = summary[n]
         lo, hi = s["auc_difference_interval"]
@@ -404,6 +405,7 @@ SECTIONS = {
     "conformal_gap": lambda r: conformal_blocks(r)["gap"],
     "conformal_models": lambda r: conformal_blocks(r)["models"],
     "efficiency": section_efficiency,
+    "efficiency_clean": lambda r: section_efficiency(r, "efficiency_clean"),
     "verdicts": section_verdicts,
 }
 
