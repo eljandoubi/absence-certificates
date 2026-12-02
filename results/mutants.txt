@@ -1,0 +1,26 @@
+caught   disk radius is strict: FAILED tests/test_geometry.py::test_gap_on_hand_drawn_offsets[0-5--1] - asser...
+caught   gap off by one: 9 passed, 1 deselected, 1 error in 4.19s
+caught   cover limit 25 percent: FAILED tests/test_observe.py::test_threshold_sits_between_40_and_41_of_202_pixels
+caught   margin of one pixel: FAILED tests/test_observe.py::test_grown_boxes_are_clipped_to_the_canvas - as...
+caught   union counts the overlap twice: FAILED tests/test_observe.py::test_overlapping_boxes_count_their_shared_area_once
+caught   pixel rule ignores touching grey: FAILED tests/test_observe.py::test_pixel_rule_refuses_a_sprite_that_is_only_partly_hidden
+caught   truth rule accepts exactly 20 percent: FAILED tests/test_observe.py::test_exactly_twenty_percent_is_not_observable
+caught   contact needs a gap of 0: FAILED tests/test_sim.py::test_blue_sliding_into_red_gives_six_contact_frames
+caught   near frames stop at 3 pixels: FAILED tests/test_sim.py::test_a_gap_of_four_pixels_is_near_and_five_is_not[20-False]
+caught   event duration only bounded: FAILED tests/test_sim.py::test_durations_and_near_miss_gaps_are_spread_over_their_targets
+caught   near miss gap only bounded: FAILED tests/test_sim.py::test_durations_and_near_miss_gaps_are_spread_over_their_targets
+caught   circle drawn over the square: FAILED tests/test_sim.py::test_draw_order_puts_the_square_over_the_circle_and_grey_over_all
+caught   stride of three: FAILED tests/test_dataset.py::test_window_table_counts_and_labels - assert 20...
+caught   window label needs every frame: FAILED tests/test_dataset.py::test_window_table_counts_and_labels - assert np...
+caught   threshold without the plus one: FAILED tests/test_analysis.py::test_mean_test_risk_over_random_splits_is_close_to_alpha_and_not_above
+caught   threshold on the score itself: FAILED tests/test_stats.py::test_threshold_keeps_one_of_nineteen_events_at_alpha_ten_percent
+caught   decision keeps lambda itself as happened: FAILED tests/test_stats.py::test_three_way_decision_on_hand_made_scores - ass...
+caught   ties ranked in order: FAILED tests/test_stats.py::test_auc_on_hand_computed_cases - assert 0.75 == 0.5
+caught   undecided share ignores observability: FAILED tests/test_stats.py::test_false_absence_at_a_fixed_undecided_share_on_ten_videos
+caught   extras keep their simulator label: FAILED tests/test_training.py::test_extra_videos_are_negative_whatever_the_simulator_says
+caught   positives drawn by window: FAILED tests/test_training.py::test_sampler_is_balanced_and_draws_positives_by_video
+caught   duration bin edges moved: FAILED tests/test_analysis.py::test_bins_on_hand_picked_values - assert [0, 1...
+caught   occlusion bin edge on the right: FAILED tests/test_analysis.py::test_bins_on_hand_picked_values - assert [1, 1...
+caught   every certified video counts as wrong: FAILED tests/test_analysis.py::test_evaluate_split_on_hand_made_decisions - a...
+caught   equal risk is not safe: FAILED tests/test_analysis.py::test_shortest_safe_duration_needs_every_longer_bin_to_be_safe
+25 of 25 caught

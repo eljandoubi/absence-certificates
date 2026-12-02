@@ -9,6 +9,8 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+# reads the mutated copy of src, so it fails on every fault
+GUARD = "tests/test_scripts.py::test_every_mutant_targets_exactly_one_place"
 
 # (name, file under src/absentcert, text that occurs once, replacement)
 MUTANTS = [
@@ -150,7 +152,18 @@ MUTANTS = [
 def run_tests(work: Path) -> tuple[bool, str]:
     env = dict(os.environ, PYTHONPATH=str(work / "src"), PYTHONDONTWRITEBYTECODE="1")
     done = subprocess.run(
-        [sys.executable, "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests"],
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-q",
+            "-x",
+            "-p",
+            "no:cacheprovider",
+            "--deselect",
+            GUARD,
+            "tests",
+        ],
         cwd=work,
         env=env,
         capture_output=True,
@@ -170,6 +183,7 @@ def main() -> None:
         work = Path(tmp)
         shutil.copytree(ROOT / "src", work / "src")
         shutil.copytree(ROOT / "tests", work / "tests")
+        shutil.copytree(ROOT / "scripts", work / "scripts")
         env = dict(os.environ, PYTHONPATH=str(work / "src"))
         where = subprocess.run(
             [sys.executable, "-c", "import absentcert; print(absentcert.__file__)"],
@@ -180,6 +194,9 @@ def main() -> None:
         ).stdout.strip()
         if not where.startswith(str(work)):
             sys.exit(f"tests would import the original package: {where}")
+        failed, detail = run_tests(work)
+        if failed:
+            sys.exit(f"the tests fail on the unchanged copy: {detail}")
         caught = 0
         for name, filename, old, new in MUTANTS:
             path = work / "src" / "absentcert" / filename
