@@ -298,6 +298,186 @@ MUTANTS = [
         "if not found:",
         "if False:",
     ),
+    (
+        "bootstrap draws no units",
+        "stats.py",
+        "units = rng.integers(0, len(counts), size=len(counts))",
+        "units = np.arange(len(counts))",
+    ),
+    (
+        "bootstrap draws no seeds",
+        "stats.py",
+        "chosen = rng.integers(0, seeds, size=seeds)",
+        "chosen = np.zeros(seeds, dtype=int)",
+    ),
+    (
+        "decision flags every video when no threshold can be set",
+        "stats.py",
+        "    if lam == -np.inf:  # too few calibration events to set a threshold: no "
+        "decision\n"
+        "        return np.full(np.shape(scores), CANNOT_CONCLUDE)\n",
+        "",
+    ),
+    ("learning rate never decays", "training.py", "    sched.step()\n", ""),
+    (
+        "clip batches ignore the class",
+        "training.py",
+        "                rng.choice(events if len(events) else group, half),\n"
+        "                rng.choice(absent if len(absent) else group, batch - half),\n",
+        "                rng.choice(group, batch),\n",
+    ),
+    (
+        "certified share over every video of the bin",
+        "analysis.py",
+        "masked_mean(certified, absent & (by_occlusion == i))",
+        "masked_mean(certified, by_occlusion == i)",
+    ),
+    (
+        "undecided share over the absent videos of the bin",
+        "analysis.py",
+        "masked_mean(undecided, by_occlusion == i)",
+        "masked_mean(undecided, absent & (by_occlusion == i))",
+    ),
+    (
+        "events detected counted over absent videos",
+        "analysis.py",
+        '"event_detected": masked_mean(flagged, happened),',
+        '"event_detected": masked_mean(flagged, absent),',
+    ),
+    (
+        "events undecided counted over absent videos",
+        "analysis.py",
+        '"event_undecided": masked_mean(undecided, happened),',
+        '"event_undecided": masked_mean(undecided, absent),',
+    ),
+    (
+        "H3 margin of 1.5 standard errors",
+        "verdicts.py",
+        'if _all(c["mean"] - 2 * c["mc_se"] > level for c in cells):',
+        'if _all(c["mean"] - 1.5 * c["mc_se"] > level for c in cells):',
+    ),
+    (
+        "H3 margin of 3 standard errors",
+        "verdicts.py",
+        'if _all(c["mean"] - 2 * c["mc_se"] > level for c in cells):',
+        'if _all(c["mean"] - 3 * c["mc_se"] > level for c in cells):',
+    ),
+    (
+        "H2 supported with no seed",
+        "verdicts.py",
+        'elif _all(c["mean"] <= c["alpha"] for c in cells):',
+        'elif all(c["mean"] <= c["alpha"] for c in cells):',
+    ),
+    (
+        "H4 contradicted by a missing correlation",
+        "verdicts.py",
+        'elif _all(c["rho"] is not None and c["rho"] < 0.8 for c in cells):',
+        'elif _all(c["rho"] is None or c["rho"] < 0.8 for c in cells):',
+    ),
+    (
+        "touching grey needs a shared side",
+        "observe.py",
+        "            near |= padded[:, dy : dy + H, dx : dx + W]\n",
+        "            if dy == 1 or dx == 1:\n"
+        "                near |= padded[:, dy : dy + H, dx : dx + W]\n",
+    ),
+    (
+        "checkpoint loaded with pickle",
+        "runs.py",
+        'map_location="cpu", weights_only=True',
+        'map_location="cpu", weights_only=False',
+    ),
+    (
+        "AUC difference with the sign flipped",
+        "scripts/efficiency.py",
+        "window_auc(a, everything) - window_auc(b, everything)",
+        "window_auc(b, everything) - window_auc(a, everything)",
+    ),
+    (
+        "miss difference with the sign flipped",
+        "scripts/efficiency.py",
+        "false_absence(a, everyone) - false_absence(b, everyone)",
+        "false_absence(b, everyone) - false_absence(a, everyone)",
+    ),
+    (
+        "window counts from the first frame of each window",
+        "scripts/efficiency.py",
+        "video_of_window, _, window_labels = window_table(test)",
+        "_, video_of_window, window_labels = window_table(test)",
+    ),
+    (
+        "pool keeps hidden videos above lambda",
+        "scripts/efficiency.py",
+        "keep = (clip <= lam) & chunk.observable",
+        "keep = (clip <= lam) | ~chunk.observable",
+    ),
+    (
+        "pool keeps hidden videos at or below lambda",
+        "scripts/efficiency.py",
+        "keep = (clip <= lam) & chunk.observable",
+        "keep = clip <= lam",
+    ),
+    (
+        "cap of the extras applies to each chunk",
+        "scripts/efficiency.py",
+        "room = EXTRA_CAP - (0 if extras is None else len(extras))",
+        "room = EXTRA_CAP",
+    ),
+    (
+        "control keeps the videos that hold an event",
+        "scripts/efficiency.py",
+        "    if clean:\n        extras = without_events(extras)\n",
+        "",
+    ),
+    (
+        "run logs the events among the certified videos as extras",
+        "scripts/efficiency.py",
+        '"extras_that_hold_an_event": int(extras.happened.sum()),',
+        '"extras_that_hold_an_event": events_inside,',
+    ),
+    (
+        "efficiency table divides by the certified videos",
+        "scripts/report.py",
+        'r["extras_that_hold_an_event"] / max(1, r["extras_used"])',
+        'r["certified_that_hold_an_event"] / max(1, r["certified"])',
+    ),
+    (
+        "pool table swaps the two kinds of rejected videos",
+        "scripts/report.py",
+        'pool["absent_determinable_not_observable_with_occluded_frame"],',
+        'pool["absent_determinable_not_observable_without_occluded_frame"],',
+    ),
+    (
+        "rejected videos with an occluded frame count every video",
+        "scripts/evaluate.py",
+        "(absent & determinable & ~observable & (occluded > 0)).sum()",
+        "(absent & determinable & ~observable & (occluded >= 0)).sum()",
+    ),
+    (
+        "calibrate treats every video as observable",
+        "scripts/calibrate.py",
+        'resplit_study(video, labels["observable"], labels, reps=args.reps)',
+        'resplit_study(video, np.ones_like(labels["observable"]), labels, '
+        "reps=args.reps)",
+    ),
+    (
+        "grey window spans nine frames",
+        "dataset.py",
+        "grey[i, s : s + WINDOW].any()",
+        "grey[i, s : s + WINDOW + 1].any()",
+    ),
+    (
+        "grey windows counted over every unlabelled video",
+        "scripts/grey_windows.py",
+        "accepted = chunk.take(chunk.observable)",
+        "accepted = chunk",
+    ),
+    (
+        "positive windows with grey ignore the contact",
+        "scripts/grey_windows.py",
+        '"positive_windows_with_grey": int((contact & grey).sum()),',
+        '"positive_windows_with_grey": int(grey.sum()),',
+    ),
 ]
 
 

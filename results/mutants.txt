@@ -1,5 +1,5 @@
 caught   disk radius is strict: FAILED tests/test_geometry.py::test_gap_on_hand_drawn_offsets[0-5--1] - asser...
-caught   gap off by one: 12 passed, 1 deselected, 1 error in 1.55s
+caught   gap off by one: 13 passed, 1 deselected, 1 error in 3.48s
 caught   cover limit 25 percent: FAILED tests/test_observe.py::test_threshold_sits_between_40_and_41_of_202_pixels
 caught   margin of one pixel: FAILED tests/test_observe.py::test_grown_boxes_are_clipped_to_the_canvas - as...
 caught   union counts the overlap twice: FAILED tests/test_observe.py::test_overlapping_boxes_count_their_shared_area_once
@@ -13,7 +13,7 @@ caught   circle drawn over the square: FAILED tests/test_sim.py::test_draw_order
 caught   stride of three: FAILED tests/test_dataset.py::test_window_table_counts_and_labels - assert 20...
 caught   window label needs every frame: FAILED tests/test_dataset.py::test_window_table_counts_and_labels - assert np...
 caught   threshold without the plus one: FAILED tests/test_analysis.py::test_mean_test_risk_over_random_splits_is_close_to_alpha_and_not_above
-caught   threshold on the score itself: FAILED tests/test_stats.py::test_threshold_keeps_one_of_nineteen_events_at_alpha_ten_percent
+caught   threshold on the score itself: FAILED tests/test_scripts.py::test_calibrate_reads_which_pool_videos_are_observable[True-1.0]
 caught   decision keeps lambda itself as happened: FAILED tests/test_stats.py::test_three_way_decision_on_hand_made_scores - ass...
 caught   ties ranked in order: FAILED tests/test_stats.py::test_auc_on_hand_computed_cases - assert 0.75 == 0.5
 caught   undecided share ignores observability: FAILED tests/test_stats.py::test_false_absence_at_a_fixed_undecided_share_on_ten_videos
@@ -49,4 +49,34 @@ caught   pooled empty cell shown as an interval: FAILED tests/test_scripts.py::t
 caught   extras table swaps main and control: FAILED tests/test_scripts.py::test_extras_table_puts_the_main_and_control_counts_side_by_side
 caught   evaluate goes on without checkpoints: FAILED tests/test_scripts.py::test_evaluate_stops_without_a_checkpoint_and_writes_nothing
 caught   calibrate goes on without scores: FAILED tests/test_scripts.py::test_calibrate_stops_without_scores_and_keeps_the_results
-51 of 51 caught
+caught   bootstrap draws no units: FAILED tests/test_scripts.py::test_aggregate_gives_the_gain_of_the_second_detector_over_the_first
+caught   bootstrap draws no seeds: FAILED tests/test_stats.py::test_bootstrap_difference_draws_seeds_with_replacement
+caught   decision flags every video when no threshold can be set: FAILED tests/test_stats.py::test_decision_at_the_two_infinite_thresholds - as...
+caught   learning rate never decays: FAILED tests/test_training.py::test_the_learning_rate_falls_to_five_percent_of_its_start[train_window_detector]
+caught   clip batches ignore the class: FAILED tests/test_training.py::test_clip_batches_hold_as_many_events_as_absent_clips
+caught   certified share over every video of the bin: FAILED tests/test_analysis.py::test_evaluate_split_shares_on_ten_hand_counted_videos
+caught   undecided share over the absent videos of the bin: FAILED tests/test_analysis.py::test_evaluate_split_shares_on_ten_hand_counted_videos
+caught   events detected counted over absent videos: FAILED tests/test_analysis.py::test_evaluate_split_shares_on_ten_hand_counted_videos
+caught   events undecided counted over absent videos: FAILED tests/test_analysis.py::test_evaluate_split_shares_on_ten_hand_counted_videos
+caught   H3 margin of 1.5 standard errors: FAILED tests/test_verdicts.py::test_h3_needs_a_mean_above_alpha_by_more_than_two_standard_errors
+caught   H3 margin of 3 standard errors: FAILED tests/test_verdicts.py::test_h3_needs_a_mean_above_alpha_by_more_than_two_standard_errors
+caught   H2 supported with no seed: FAILED tests/test_verdicts.py::test_h2_with_no_seed_gives_no_verdict - Assert...
+caught   H4 contradicted by a missing correlation: FAILED tests/test_verdicts.py::test_h4_does_not_count_a_missing_correlation_against_the_claim
+caught   touching grey needs a shared side: FAILED tests/test_observe.py::test_pixel_rule_refuses_grey_that_touches_a_sprite_at_a_side_or_a_corner
+caught   checkpoint loaded with pickle: FAILED tests/test_runs.py::test_load_net_refuses_a_checkpoint_that_holds_more_than_weights
+caught   AUC difference with the sign flipped: FAILED tests/test_scripts.py::test_aggregate_gives_the_gain_of_the_second_detector_over_the_first
+caught   miss difference with the sign flipped: FAILED tests/test_scripts.py::test_aggregate_gives_the_gain_of_the_second_detector_over_the_first
+caught   window counts from the first frame of each window: FAILED tests/test_scripts.py::test_aggregate_resamples_whole_test_videos_with_all_their_windows
+caught   pool keeps hidden videos above lambda: FAILED tests/test_scripts.py::test_a_run_logs_its_extras_and_the_events_among_them[False]
+caught   pool keeps hidden videos at or below lambda: FAILED tests/test_scripts.py::test_a_run_logs_its_extras_and_the_events_among_them[False]
+caught   cap of the extras applies to each chunk: FAILED tests/test_scripts.py::test_certify_pool_keeps_at_most_the_cap_but_counts_every_certified_video
+caught   control keeps the videos that hold an event: FAILED tests/test_scripts.py::test_a_run_logs_its_extras_and_the_events_among_them[True]
+caught   run logs the events among the certified videos as extras: FAILED tests/test_scripts.py::test_a_run_logs_its_extras_and_the_events_among_them[True]
+caught   efficiency table divides by the certified videos: FAILED tests/test_scripts.py::test_efficiency_table_gives_the_share_of_the_extras_that_hold_an_event
+caught   pool table swaps the two kinds of rejected videos: FAILED tests/test_scripts.py::test_pool_table_splits_the_rejected_absent_videos_by_occluded_frames
+caught   rejected videos with an occluded frame count every video: FAILED tests/test_scripts.py::test_pool_table_splits_the_rejected_absent_videos_by_occluded_frames
+caught   calibrate treats every video as observable: FAILED tests/test_scripts.py::test_calibrate_reads_which_pool_videos_are_observable[False-0.0]
+caught   grey window spans nine frames: FAILED tests/test_dataset.py::test_window_grey_marks_the_windows_that_contain_a_grey_frame
+caught   grey windows counted over every unlabelled video: FAILED tests/test_scripts.py::test_grey_windows_script_counts_the_labelled_and_the_accepted_windows
+caught   positive windows with grey ignore the contact: FAILED tests/test_scripts.py::test_grey_windows_script_counts_the_labelled_and_the_accepted_windows
+81 of 81 caught
