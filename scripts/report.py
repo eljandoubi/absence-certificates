@@ -321,7 +321,7 @@ def section_efficiency(results: Path, folder: str = "efficiency") -> str:
         lo, hi = s["auc_difference_interval"]
         fa_lo, fa_hi = s["false_absence_difference_interval"]
         inside = [
-            r["certified_that_hold_an_event"] / max(1, r["certified"]) for r in runs
+            r["extras_that_hold_an_event"] / max(1, r["extras_used"]) for r in runs
         ]
         rows.append(
             (

@@ -24,6 +24,7 @@ from absentcert.training import train_window_detector
 
 ALPHA = 0.05
 UNDECIDED_SHARE = 0.10
+CALIBRATION = 800
 UNLABELLED = 5000
 CHUNK = 1000
 EXTRA_CAP = 3000
@@ -57,7 +58,7 @@ def without_events(videos):
 def run_one(work: Path, out: Path, n: int, seed: int, clean: bool = False) -> None:
     started = time.time()
     first = load_net(work, "window", n, seed)
-    calib = make_set("calib", 800)
+    calib = make_set("calib", CALIBRATION)
     _, _, calib_clip = window_logits(first, calib)
     events = calib.happened
     lam = conformal_threshold(calib_clip[events], calib.observable[events], ALPHA)
@@ -88,6 +89,7 @@ def run_one(work: Path, out: Path, n: int, seed: int, clean: bool = False) -> No
         "certified": certified,
         "certified_that_hold_an_event": events_inside,
         "extras_used": len(extras),
+        "extras_that_hold_an_event": int(extras.happened.sum()),
         "extra_windows": len(extra_labels),
         "extra_windows_with_contact": int(extra_labels.sum()),
         "auc_base": auc(base_window, window_labels),

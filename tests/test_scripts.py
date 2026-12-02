@@ -358,6 +358,50 @@ def test_aggregate_gives_the_gain_of_the_second_detector_over_the_first(
     assert low < high
 
 
+def alternating_scores(net, videos):
+    """Window scores rise evenly; every other video scores low, the rest high."""
+    windows = len(window_table(videos)[0])
+    clip = np.where(np.arange(len(videos)) % 2 == 0, -1.0, 1.0)
+    return np.linspace(-1.0, 1.0, windows), None, clip
+
+
+@pytest.mark.parametrize("clean", [False, True])
+def test_a_run_logs_its_extras_and_the_events_among_them(tmp_path, monkeypatch, clean):
+    efficiency = load_script("efficiency")
+    tiny_test_set(efficiency, monkeypatch, 16)
+    for name, value in (("CALIBRATION", 20), ("UNLABELLED", 80), ("CHUNK", 40)):
+        monkeypatch.setattr(efficiency, name, value)
+    trained = []
+
+    def train(videos, steps, seed, n_labelled=None):
+        trained.append((len(videos), n_labelled))
+        return None, []
+
+    monkeypatch.setattr(efficiency, "STEPS", {8: 1})
+    monkeypatch.setattr(efficiency, "load_net", lambda *args: None)
+    monkeypatch.setattr(efficiency, "window_logits", alternating_scores)
+    monkeypatch.setattr(efficiency, "conformal_threshold", lambda *args: 0.0)
+    monkeypatch.setattr(efficiency, "train_window_detector", train)
+    # certified: low score and observable, so even places in each chunk
+    certified = []
+    for start in (0, 40):
+        chunk = make_set("unlabelled", 40, start)
+        certified.append(chunk.take((np.arange(40) % 2 == 0) & chunk.observable))
+    holding = sum(int(c.happened.sum()) for c in certified)
+    assert 0 < holding < sum(len(c) for c in certified)
+    extras = [c.take(~c.happened) if clean else c for c in certified]
+    work, out = efficiency_folders(tmp_path)
+    efficiency.run_one(work, out, 8, 0, clean)
+    log = json.loads((out / "run_n8_s0.json").read_text())
+    assert log["certified"] == sum(len(c) for c in certified)
+    assert log["certified_that_hold_an_event"] == holding
+    assert log["extras_used"] == sum(len(e) for e in extras)
+    assert log["extras_that_hold_an_event"] == (0 if clean else holding)
+    assert log["extra_windows"] == sum(((e.length - 8) // 2 + 1).sum() for e in extras)
+    assert (log["extra_windows_with_contact"] == 0) == clean
+    assert trained == [(8 + log["extras_used"], 8)]
+
+
 def write_json(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data))
@@ -430,6 +474,42 @@ def test_extras_table_puts_the_main_and_control_counts_side_by_side(tmp_path):
     assert rows[2] == "| 0 | 10 | 8 | 70 | 56 | 4 | 0 |"
     assert rows[4] == "| 2 | 12 | 10 | 72 | 58 | 4 | 0 |"
     assert len(rows) == 5
+
+
+def test_efficiency_table_gives_the_share_of_the_extras_that_hold_an_event(tmp_path):
+    report = load_script("report")
+    runs = [  # base AUC, AUC with extras, miss rates, extras, with an event, contact
+        (0.8, 0.6, 0.01, 0.05, 100, 10, 5),
+        (0.7, 0.5, 0.02, 0.06, 200, 20, 7),
+        (0.6, 0.4, 0.03, 0.07, 300, 0, 9),
+    ]
+    for seed, (base, aug, miss, miss_aug, used, held, contact) in enumerate(runs):
+        log = {
+            "auc_base": base,
+            "auc_with_extras": aug,
+            "false_absence_base": miss,
+            "false_absence_with_extras": miss_aug,
+            "extras_used": used,
+            "extras_that_hold_an_event": held,
+            "extra_windows_with_contact": contact,
+            "certified": 1000,
+            "certified_that_hold_an_event": 500,
+        }
+        write_json(tmp_path / "efficiency" / f"run_n100_s{seed}.json", log)
+    summary = {
+        "100": {
+            "auc_difference_mean": -0.2,
+            "auc_difference_interval": [-0.25, -0.15],
+            "false_absence_difference_mean": 0.04,
+            "false_absence_difference_interval": [0.03, 0.05],
+        }
+    }
+    write_json(tmp_path / "efficiency" / "efficiency_summary.json", summary)
+    row = table_row(report.section_efficiency(tmp_path), 100)
+    assert row == (
+        "| 100 | 0.7000 | 0.5000 | -0.2000 [-0.2500, -0.1500] | 2.0 to 6.0 "
+        "| +4.0 [+3.0, +5.0] | 200 | 6.67 | 7 |"
+    )
 
 
 def test_pooled_cell_shows_the_rate_with_its_clustered_interval():
