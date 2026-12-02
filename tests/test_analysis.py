@@ -142,6 +142,39 @@ def test_evaluate_split_on_hand_made_decisions():
     assert out["certified_by_gap"][1] == 0.0
 
 
+def test_evaluate_split_shares_on_ten_hand_counted_videos():
+    labels = {
+        "happened": np.array([True] * 5 + [False] * 5),
+        "duration": np.array([1, 2, 3, 5, 8, 0, 0, 0, 0, 0]),
+        "gap_min": np.array([-1, -1, -1, -1, -1, 0, 5, 2, 9, 3]),
+        "occluded_fraction": np.array([0, 0, 0.1, 0.2, 0.6, 0, 0, 0.1, 0.4, 0.7]),
+        "determinable": np.array([True] * 5 + [False] + [True] * 4),
+    }
+    decision = np.array(
+        [CERTIFIED_ABSENT, HAPPENED, HAPPENED, CANNOT_CONCLUDE, HAPPENED]
+        + [CERTIFIED_ABSENT, CERTIFIED_ABSENT, CANNOT_CONCLUDE, HAPPENED]
+        + [CANNOT_CONCLUDE]
+    )
+    out = evaluate_split(decision, labels, np.arange(10))
+    assert (out["failures"], out["events"]) == (1, 5)
+    assert out["risk"] == pytest.approx(0.2)
+    assert out["absent_certified"] == pytest.approx(0.4)
+    assert out["absent_flagged"] == pytest.approx(0.2)
+    assert out["absent_undecided"] == pytest.approx(0.4)
+    assert out["event_detected"] == pytest.approx(0.6)
+    assert out["event_undecided"] == pytest.approx(0.2)
+    assert out["certified_not_determinable"] == pytest.approx(0.5)
+    assert out["risk_by_duration"] == pytest.approx([1.0, 0.0, 0.0, 0.0])
+    assert out["videos_by_occlusion"] == [4, 2, 1, 1, 2]
+    assert out["undecided_by_occlusion"] == pytest.approx([0.0, 0.5, 1.0, 0.0, 0.5])
+    assert out["flagged_by_occlusion"] == pytest.approx([0.25, 0.5, 0.0, 1.0, 0.5])
+    certified = out["certified_by_occlusion"]
+    assert certified[:2] == pytest.approx([1.0, 0.0])
+    assert np.isnan(certified[2])
+    assert certified[3:] == pytest.approx([0.0, 0.0])
+    assert out["certified_by_gap"] == pytest.approx([1.0, 0.0, 1.0, 0.0])
+
+
 def test_shortest_safe_duration_needs_every_longer_bin_to_be_safe():
     assert shortest_safe_duration([0.2, 0.06, 0.03, 0.01], 0.05) == "3-4"
     assert shortest_safe_duration([0.2, 0.04, 0.03, 0.01], 0.05) == "2"
