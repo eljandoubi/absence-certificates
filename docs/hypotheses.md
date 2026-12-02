@@ -78,3 +78,12 @@ the old text kept.
 - 2026-12-02, after a smoke run of the evaluation on the N = 100 models and before the
   final evaluation: the report also lists the share of videos flagged as happened by
   occluded fraction, to read H4. It does not change H4, its measure or its threshold.
+- 2026-12-02, after the final evaluation: the H4 correlation is taken over the bins
+  that hold at least 20 test videos on average (`MIN_BIN_VIDEOS` in `analysis.py`,
+  already in the code at registration). All five bins qualified; the smallest has
+  178.7 test videos on average. The verdict rules are unchanged.
+- 2026-12-02, after the N = 100 runs of H5 gave a lower AUC with the extras: an
+  exploratory control is added. The N = 100 runs are repeated with the certified
+  videos that hold an event removed, read from the simulator labels
+  (`efficiency.py --clean`). It is not a hypothesis, has no threshold and leaves H5
+  and its verdict rule unchanged.
