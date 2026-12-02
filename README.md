@@ -24,13 +24,14 @@ The five hypotheses and the rule that turns each table into a verdict were commi
 |---|---|---|---|
 | H1 | plain classifier misses above 20% of events of 1 or 2 frames (N = 1,000) | inconclusive | seed 0: 17.7 [14.4, 21.5]; seed 1: 21.4 [17.7, 25.4]; seed 2: 19.2 [15.8, 23.1] |
 | H2 | mean test risk is at most alpha over 200 re-splits, each alpha | inconclusive | s0 alpha 0.01: 0.94; s0 alpha 0.05: 4.93; s0 alpha 0.1: 9.94; s1 alpha 0.01: 0.92; s1 alpha 0.05: 5.01; s1 alpha 0.1: 9.92; s2 alpha 0.01: 0.91; s2 alpha 0.05: 4.90; s2 alpha 0.1: 9.95 |
-| H3 | risk of the 1-frame bin exceeds alpha = 0.05 | supported | seed 0: 26.2 (se 0.23); seed 1: 27.6 (se 0.25); seed 2: 28.2 (se 0.30) |
+| H2, no tolerance | H2 with no tolerance: a mean above alpha contradicts it | contradicted | s1 alpha 0.05: 5.01 against 5.00 |
+| H3 | risk of the 1-frame bin exceeds alpha = 0.05 | supported | seed 0: 26.2 (re-split se 0.23); seed 1: 27.6 (re-split se 0.25); seed 2: 28.2 (re-split se 0.30) |
 | H4 | undecided share grows with occluded fraction (Spearman at least 0.8) | inconclusive | seed 0: 0.90; seed 1: 0.60; seed 2: 0.70 |
 | H5 | extra certified negatives raise window AUC at N = 100 by at least 0.02 | contradicted | -0.0335 [-0.0563, -0.0141] |
 <!-- end:verdicts -->
 
 - H1: the clip classifier calls 17.7, 21.4 and 19.2 percent of the events of one or two frames absent, and every interval contains 0.20.
-- H2: the mean test risk is at most alpha in eight of the nine cells. The ninth is 5.01 against 5.00 (seed 1, alpha 0.05), within two standard errors, so the rule gives no verdict.
+- H2: the mean test risk is at most alpha in eight of the nine cells. The ninth is 5.01 against 5.00 (seed 1, alpha 0.05). The excess of 0.01 points is below two re-split standard errors (0.14 points), so the registered rule gives no verdict. The second H2 row is not a hypothesis: it reads the same cells with no tolerance, and then that one cell makes the claim contradicted. The standard error comes from 200 overlapping re-splits of one pool and one model, so it measures the Monte Carlo error of the re-split average and not a sampling error.
 - H3: one-frame events carry a risk of 26.2 to 28.2 percent at alpha 0.05, more than five times the nominal level.
 - H4: the correlation is 0.90 for seed 0 and 0.60 and 0.70 for the others; the occlusion section shows why.
 - H5: the extra negatives lower the window AUC at N = 100 by 0.0335 (interval from -0.0563 to -0.0141), so the claim of a gain of at least 0.02 is contradicted.
@@ -290,7 +291,7 @@ Videos are generated on the fly from a seed and are never written to disk; `$WOR
 
 **Certificate.** A video is certified absent when its score is at most $\lambda$ and every window is observable by the pixel rule. A score above $\lambda$ means happened. Every other video is cannot conclude. The loss of a calibration event is 1 when the rule certifies it, which does not decrease with $\lambda$. Let $\hat R_n(\lambda)$ be the share of the $n$ calibration events that the rule certifies. The threshold is $\hat\lambda = \max\{\lambda : \tfrac{n}{n+1}\hat R_n(\lambda) + \tfrac{1}{n+1} \le \alpha\}$, the finite-sample rule of conformal risk control for a loss bounded by 1. The guarantee is $\mathbb{E}[\text{risk}] \le \alpha$ over the calibration draw and a new event, and a single draw can exceed $\alpha$.
 
-**Re-splits.** The pool of 4,000 videos is split 200 times: 40 percent of the videos calibrate (only their events are used) and 60 percent test. The same 200 splits are used for every model. The splits reuse one pool, so they are not independent draws.
+**Re-splits.** The pool of 4,000 videos is split 200 times: 40 percent of the videos calibrate (only their events are used) and 60 percent test. The same 200 splits are used for every model. All 200 splits of a model use the same pool and the same trained network, so they are not independent draws. The standard errors of H2 and H3 are the standard deviation over the 200 re-splits divided by $\sqrt{200}$. They measure the Monte Carlo error of the re-split average on this pool and this model, and say nothing about another pool or another training run.
 
 **Columns.** Test risk is the share of test events declared absent, with its mean and 5th to 95th percentile over the re-splits. "Splits above alpha" is the share of re-splits whose test risk is above alpha, and "upper bound above alpha" the share whose one-sided 95 percent Clopper-Pearson upper bound is. Absent certified, flagged and undecided are shares of the absent test videos. Events detected and events undecided are shares of the test events that end as happened or cannot conclude. "Certified, not determinable" is the share of the certified absent videos that the truth rule calls not determinable. Occluded fraction bins are 0, (0, 0.15], (0.15, 0.30], (0.30, 0.50] and (0.50, 1]; closest gap bins are 0 to 1, 2 to 3, 4 to 6 and 7 or more pixels. The H4 correlation uses the bins with at least 20 test videos on average.
 
@@ -303,7 +304,7 @@ Videos are generated on the fly from a seed and are never written to disk; `$WOR
 - The videos are synthetic, with two sprites, one event type and one kind of occluder. The numbers describe this simulator.
 - The window detector gets the exact label of each window and the clip classifier one label per video, so the comparison mixes two decision rules with two amounts of supervision.
 - The pixel rule is much stricter than the truth rule: 687 of the 2,056 absent videos are determinable and can never be certified, because the certificate asks every window to be observable.
-- The guarantee is on the share of events declared absent, in expectation over the calibration draw. It does not bound the share of events among the certified videos, and the 200 re-splits reuse one pool, so they are not independent draws.
+- The guarantee is on the share of events declared absent, in expectation over the calibration draw. It does not bound the share of events among the certified videos, and the 200 re-splits reuse one pool and one model, so they are not independent draws and their standard errors are not sampling errors.
 - The efficiency experiment tests one way to use the certified videos: all their windows as negatives, with the same step budget. A smaller share of extras, a lower weight or a stricter alpha were not run. The 800 calibration videos of the first stage are labelled and are not counted in N. The control reads simulator labels, which no real pipeline has.
 - Three seeds per size and one network size; N = 3,000 was not trained. The pooled intervals count the three scores of each event as independent, so they are somewhat too narrow. The timings in `results/` were taken on a busy machine and say nothing about speed.
 

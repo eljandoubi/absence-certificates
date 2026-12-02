@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import os
 import subprocess
 import sys
@@ -273,3 +274,58 @@ def test_all_with_logs_but_no_scores_fails_and_keeps_the_summary(tmp_path, monke
     with pytest.raises(FileNotFoundError):
         efficiency.main()
     assert summary.read_text() == '{"100": {}}\n'
+
+
+def write_json(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data))
+
+
+def verdict_results(tmp_path, risk_means):
+    """Result files with the keys that the verdict table reads, three seeds alike."""
+    cell = {"k": 30, "n": 100}
+    plain = {
+        f"clip_n1000_s{s}": {"false_absence_by_duration": {"1": cell, "2": cell}}
+        for s in SEEDS
+    }
+    row = {
+        "risk_resplit_mc_se": 0.001,
+        "share_risk_above_alpha": 0.4,
+        "risk_by_duration": {"1": {"mean": 0.2, "resplit_mc_se": 0.002}},
+        "undecided_occlusion_spearman": 0.9,
+    }
+    conformal = {
+        f"window_n1000_s{s}": {
+            alpha: dict(row, alpha=float(alpha), risk_mean=mean)
+            for alpha, mean in zip(("0.01", "0.05", "0.1"), risk_means, strict=True)
+        }
+        for s in SEEDS
+    }
+    summary = {"100": {"auc_difference_mean": 0.03, "auc_difference_interval": [0, 1]}}
+    write_json(tmp_path / "plain_classifier.json", plain)
+    write_json(tmp_path / "conformal.json", conformal)
+    write_json(tmp_path / "efficiency" / "efficiency_summary.json", summary)
+    return tmp_path
+
+
+def table_row(table, first_cell):
+    return next(r for r in table.splitlines() if r.startswith(f"| {first_cell} |"))
+
+
+def test_verdict_table_reads_h2_with_and_without_tolerance(tmp_path):
+    report = load_script("report")
+    results = verdict_results(tmp_path, [0.0101, 0.049, 0.099])
+    table = report.section_verdicts(results)
+    assert "| inconclusive |" in table_row(table, "H2")
+    strict = table_row(table, "H2, no tolerance")
+    assert "| contradicted |" in strict
+    assert "s0 alpha 0.01: 1.01 against 1.00; s1 alpha 0.01" in strict
+    assert "alpha 0.05" not in strict
+    assert "(re-split se 0.20)" in table_row(table, "H3")
+
+
+def test_verdict_table_says_when_no_mean_is_above_alpha(tmp_path):
+    report = load_script("report")
+    results = verdict_results(tmp_path, [0.009, 0.049, 0.099])
+    strict = table_row(report.section_verdicts(results), "H2, no tolerance")
+    assert "| supported | no mean above alpha |" in strict

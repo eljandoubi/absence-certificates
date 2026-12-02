@@ -87,3 +87,12 @@ the old text kept.
   videos that hold an event removed, read from the simulator labels
   (`efficiency.py --clean`). It is not a hypothesis, has no threshold and leaves H5
   and its verdict rule unchanged.
+- 2026-12-02, after the first review: the standard error in the rules of H2 and H3
+  is the standard deviation over the 200 re-splits divided by the square root of
+  200. The re-splits overlap and reuse one pool and one model, so it is a Monte
+  Carlo standard error of the re-split average, conditional on that pool and that
+  model, and not a sampling standard error of the risk. The code now calls it
+  `risk_resplit_mc_se` and `resplit_mc_se` (earlier `risk_se` and `se`). The rules
+  of H2 and H3 above are unchanged. The report also prints what H2 reads with no
+  tolerance, where any mean above alpha contradicts it: contradicted, because the
+  mean of seed 1 at alpha = 0.05 is 5.01 percent against 5.00.

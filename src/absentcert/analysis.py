@@ -179,6 +179,8 @@ def summarise(rows: list, alpha: float) -> dict:
         np.array([r["risk_by_duration"] for r in rows], dtype=float)
     )
     duration_mean = by_duration.mean(axis=0).filled(np.nan)
+    # sd over the re-splits / sqrt(reps): the error of the re-split average on this
+    # pool and this model, not a sampling error of the risk on new data
     duration_se = by_duration.std(axis=0, ddof=1).filled(np.nan) / np.sqrt(reps)
     undecided = np.array(_mean(rows, "undecided_by_occlusion"))
     videos = np.array(_mean(rows, "videos_by_occlusion"))
@@ -190,14 +192,14 @@ def summarise(rows: list, alpha: float) -> dict:
         "lambda_not_finite": int((~finite).sum()),
         "risk_mean": float(risk.mean()),
         "risk_sd": float(risk.std(ddof=1)),
-        "risk_se": float(risk.std(ddof=1) / np.sqrt(reps)),
+        "risk_resplit_mc_se": float(risk.std(ddof=1) / np.sqrt(reps)),
         "risk_q05": float(np.quantile(risk, 0.05)),
         "risk_q50": float(np.quantile(risk, 0.50)),
         "risk_q95": float(np.quantile(risk, 0.95)),
         "share_risk_above_alpha": float((risk > alpha).mean()),
         "share_bound_above_alpha": float((bound > alpha).mean()),
         "risk_by_duration": {
-            name: {"mean": float(m), "se": float(s)}
+            name: {"mean": float(m), "resplit_mc_se": float(s)}
             for name, m, s in zip(
                 DURATION_LABELS, duration_mean, duration_se, strict=True
             )

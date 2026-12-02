@@ -346,6 +346,7 @@ def section_efficiency(results: Path, folder: str = "efficiency") -> str:
 CLAIMS = {
     "H1": "plain classifier misses above 20% of events of 1 or 2 frames (N = 1,000)",
     "H2": "mean test risk is at most alpha over 200 re-splits, each alpha",
+    "H2, no tolerance": "H2 with no tolerance: a mean above alpha contradicts it",
     "H3": "risk of the 1-frame bin exceeds alpha = 0.05",
     "H4": "undecided share grows with occluded fraction (Spearman at least 0.8)",
     "H5": "extra certified negatives raise window AUC at N = 100 by at least 0.02",
@@ -363,9 +364,19 @@ def evidence(key: str, res: dict) -> str:
             f"s{c['seed']} alpha {c['alpha']}: {pct(c['mean'], 2)}"
             for c in res["cells"]
         )
+    if key == "H2, no tolerance":
+        above = [c for c in res["cells"] if c["mean"] > c["alpha"]]
+        return (
+            "; ".join(
+                f"s{c['seed']} alpha {c['alpha']}: {pct(c['mean'], 2)} against "
+                f"{pct(c['alpha'], 2)}"
+                for c in above
+            )
+            or "no mean above alpha"
+        )
     if key == "H3":
         return "; ".join(
-            f"seed {c['seed']}: {pct(c['mean'])} (se {pct(c['se'], 2)})"
+            f"seed {c['seed']}: {pct(c['mean'])} (re-split se {pct(c['mc_se'], 2)})"
             for c in res["cells"]
         )
     if key == "H4":
@@ -381,6 +392,7 @@ def section_verdicts(results: Path) -> str:
     outcome = {
         "H1": verdicts.h1(plain, SEEDS),
         "H2": verdicts.h2(conformal, SEEDS),
+        "H2, no tolerance": verdicts.h2(conformal, SEEDS, tolerance=0),
         "H3": verdicts.h3(conformal, SEEDS),
         "H4": verdicts.h4(conformal, SEEDS),
     }

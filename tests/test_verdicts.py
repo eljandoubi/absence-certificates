@@ -28,9 +28,9 @@ def conformal_row(alpha, mean, se=0.001, share=0.4):
     return {
         "alpha": alpha,
         "risk_mean": mean,
-        "risk_se": se,
+        "risk_resplit_mc_se": se,
         "share_risk_above_alpha": share,
-        "risk_by_duration": {"1": {"mean": mean, "se": se}},
+        "risk_by_duration": {"1": {"mean": mean, "resplit_mc_se": se}},
         "undecided_occlusion_spearman": mean,
     }
 
@@ -55,6 +55,22 @@ def test_h2_needs_every_cell_at_or_below_alpha():
     assert verdicts.h2(conformal([0.009, 0.049, 0.103]), range(3))["verdict"] == (
         verdicts.CONTRADICTED
     )
+
+
+def test_h2_tolerance_is_counted_in_resplit_standard_errors():
+    close = conformal([0.0101, 0.049, 0.099])
+    assert verdicts.h2(close, range(3))["verdict"] == verdicts.INCONCLUSIVE
+    assert verdicts.h2(close, range(3), tolerance=0)["verdict"] == (
+        verdicts.CONTRADICTED
+    )
+    assert verdicts.h2(close, range(3), tolerance=0.05)["verdict"] == (
+        verdicts.CONTRADICTED
+    )
+    at_alpha = conformal([0.01, 0.05, 0.1])
+    assert verdicts.h2(at_alpha, range(3), tolerance=0)["verdict"] == (
+        verdicts.SUPPORTED
+    )
+    assert verdicts.h2(close, range(3))["cells"][0]["mc_se"] == 0.001
 
 
 def test_h3_compares_the_one_frame_bin_with_alpha():

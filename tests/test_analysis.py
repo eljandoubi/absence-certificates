@@ -161,6 +161,14 @@ def test_resplit_summary_is_reproducible_and_complete():
     assert 0.0 <= row["share_risk_above_alpha"] <= 1.0
 
 
+def test_resplit_standard_errors_are_the_sd_over_re_splits_over_root_reps():
+    scores, observable, labels = synthetic_pool()
+    row = resplit_study(scores, observable, labels, reps=20, seed=3)["0.05"]
+    assert row["risk_resplit_mc_se"] == pytest.approx(row["risk_sd"] / np.sqrt(20))
+    assert "risk_se" not in row
+    assert set(row["risk_by_duration"]["1"]) == {"mean", "resplit_mc_se"}
+
+
 def test_json_conversion_turns_nan_into_none_and_numpy_into_python():
     out = to_jsonable(
         {"a": np.float64(0.5), "b": [np.int64(2), np.nan], "c": np.bool_(1)}
