@@ -1,0 +1,74 @@
+# Pre-registered hypotheses
+
+This file was committed before any evaluation script was run. Thresholds and
+verdict rules are fixed. A later change would be a dated line at the end, with
+the old text kept.
+
+## Common setup
+
+- Every model is a `SpaceTimeNet` (65,109 parameters) trained by `scripts/train.py`
+  with the step budget in `src/absentcert/runs.py`, on N videos of the stream
+  `train0`, `train1` or `train2` (one stream per seed).
+- Two pilot runs on the `val` stream (N = 1,000, 500 steps, seed 0) checked that
+  training runs and how long a step takes. Nothing was tuned on `pool`, `calib`,
+  `test` or `unlabelled`.
+- `pool`: 4,000 videos, used for H1 to H4. `test`: 2,000 videos, used for H5.
+  `calib`: 800 videos, used to set the threshold of the first-stage detector in H5.
+- Score of a video: the logit of the clip classifier, or the maximum window logit of
+  the window detector. The default threshold of 0.5 on the probability is a logit of 0.
+- Duration bins: 1, 2, 3 to 4, 5 to 8 frames. Occluded-fraction bins: exactly 0,
+  (0, 0.15], (0.15, 0.30], (0.30, 0.50], (0.50, 1], where the fraction is the share
+  of frames that the truth rule calls unobservable.
+- Verdicts are judged per training seed; "every seed" means seeds 0, 1 and 2.
+
+## H1: the plain classifier misses short events
+
+- Claim: the plain clip classifier trained on 1,000 videos has a false-absence rate
+  above 0.20 for events of at most 2 frames.
+- Measure: share of pool events with duration 1 or 2 whose clip logit is at most 0,
+  with the exact Clopper-Pearson 95 percent interval.
+- Supported: in every seed the lower end of the interval is above 0.20.
+  Contradicted: in every seed the upper end is below 0.20. Otherwise inconclusive.
+
+## H2: the risk guarantee holds in expectation over splits
+
+- Claim: over 200 random re-splits of the pool, the mean test risk is at most alpha
+  for each alpha in {0.01, 0.05, 0.10}. The share of re-splits above alpha is reported.
+- Setup: window detector trained on 1,000 videos. Each re-split puts 40 percent of the
+  pool in calibration (its events set the threshold) and 60 percent in test. The test
+  risk is the share of test events certified absent.
+- Supported: the mean is at most alpha in all nine (seed, alpha) cells.
+  Contradicted: in some cell the mean exceeds alpha by more than two standard errors
+  (the standard deviation over re-splits divided by the square root of 200).
+  Otherwise inconclusive.
+
+## H3: the guarantee is marginal, not per duration
+
+- Claim: at alpha = 0.05 the risk of the shortest duration bin (1 frame) exceeds alpha.
+- Measure: mean over the 200 re-splits of the share of test events with duration 1
+  that are certified absent.
+- Supported: in every seed the mean exceeds 0.05 by more than two standard errors.
+  Contradicted: in every seed the mean is at most 0.05. Otherwise inconclusive.
+
+## H4: occlusion drives the undecided share
+
+- Claim: the share of videos left undecided grows with the occluded fraction.
+- Measure: at alpha = 0.05, mean over re-splits of the share of test videos that end
+  as "cannot conclude", in the five occluded-fraction bins; Spearman correlation
+  between the bin index and that share.
+- Supported: correlation of at least 0.8 in every seed.
+  Contradicted: below 0.8 in every seed. Otherwise inconclusive.
+
+## H5: certified negatives save labels
+
+- Claim: adding clips certified absent at alpha = 0.05 (from 5,000 unlabelled videos)
+  as extra negatives raises the window-level AUC of a detector trained on 100 labelled
+  videos by at least 0.02.
+- Measure: paired difference (with extras minus without) of the window AUC on the 2,000
+  `test` videos, over seeds 0 to 2, with a 95 percent percentile bootstrap interval
+  (2,000 replicates resampling test videos and seeds). The threshold of the first-stage
+  detector comes from the `calib` stream, whose labels are not counted in N.
+- Supported: mean difference of at least 0.02 and interval lower end above 0.
+  Contradicted: interval upper end below 0.02. Otherwise inconclusive.
+- Secondary, not a hypothesis: the same difference for N = 300 and N = 1,000, and the
+  false-absence rate at an undecided share of 0.10.
