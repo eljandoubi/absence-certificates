@@ -41,6 +41,17 @@ def decide(scores, observable, lam: float) -> np.ndarray:
     return np.where(np.asarray(scores) <= lam, quiet, HAPPENED)
 
 
+def false_absence_at_undecided(scores, observable, happened, share: float) -> float:
+    """False-absence rate at the largest lambda leaving at most share undecided."""
+    scores, observable = np.asarray(scores), np.asarray(observable)
+    happened = np.asarray(happened)
+    hidden = np.sort(scores[~observable])
+    allowed = int(np.floor(Fraction(str(share)) * len(scores)))
+    lam = np.inf if len(hidden) <= allowed else np.nextafter(hidden[allowed], -np.inf)
+    wrong = (scores <= lam) & observable & happened
+    return float(wrong.sum() / happened.sum())
+
+
 def auc(scores, labels) -> float:
     """Area under the ROC curve from average ranks, so ties count one half."""
     labels = np.asarray(labels, dtype=bool)
@@ -51,24 +62,20 @@ def auc(scores, labels) -> float:
     return float((ranks[labels].sum() - n_pos * (n_pos + 1) / 2) / (n_pos * n_neg))
 
 
-def bootstrap_auc_difference(
-    scores_a, scores_b, labels, video_of_window, rng, reps: int = 1000
-) -> np.ndarray:
-    """AUC of b minus AUC of a over resampled videos and seeds, one value per rep."""
+def bootstrap_difference(metric, scores_a, scores_b, counts, rng, reps: int = 1000):
+    """Metric of b minus metric of a over resampled units and seeds, per replicate."""
+    # scores: (seeds, rows); unit u owns counts[u] consecutive rows
     scores_a, scores_b = np.asarray(scores_a), np.asarray(scores_b)
-    labels = np.asarray(labels, dtype=bool)
-    counts = np.bincount(video_of_window)
     offsets = np.concatenate([[0], np.cumsum(counts)])
     seeds = scores_a.shape[0]
     out = np.empty(reps)
     for r in range(reps):
-        videos = rng.integers(0, len(counts), size=len(counts))
-        lengths = counts[videos]
-        shift = np.repeat(offsets[videos] - (np.cumsum(lengths) - lengths), lengths)
+        units = rng.integers(0, len(counts), size=len(counts))
+        lengths = counts[units]
+        shift = np.repeat(offsets[units] - (np.cumsum(lengths) - lengths), lengths)
         picked = shift + np.arange(lengths.sum())
-        y = labels[picked]
         chosen = rng.integers(0, seeds, size=seeds)
         out[r] = np.mean(
-            [auc(scores_b[s, picked], y) - auc(scores_a[s, picked], y) for s in chosen]
+            [metric(scores_b[s], picked) - metric(scores_a[s], picked) for s in chosen]
         )
     return out

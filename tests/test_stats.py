@@ -6,10 +6,11 @@ from absentcert.stats import (
     CERTIFIED_ABSENT,
     HAPPENED,
     auc,
-    bootstrap_auc_difference,
+    bootstrap_difference,
     clopper_pearson,
     conformal_threshold,
     decide,
+    false_absence_at_undecided,
     upper_bound,
 )
 
@@ -97,13 +98,26 @@ def test_auc_on_hand_computed_cases():
         auc([0.1, 0.2], [1, 1])
 
 
+def test_false_absence_at_a_fixed_undecided_share_on_ten_videos():
+    scores = np.linspace(0.1, 1.0, 10)
+    observable = np.array([1, 0, 1, 0, 1, 1, 0, 1, 1, 1], dtype=bool)
+    happened = np.array([1, 1, 0, 1, 1, 0, 1, 0, 1, 1], dtype=bool)
+    assert false_absence_at_undecided(scores, observable, happened, 0.2) == 2 / 7
+    assert false_absence_at_undecided(scores, observable, happened, 0.0) == 1 / 7
+    assert false_absence_at_undecided(scores, observable, happened, 0.5) == 4 / 7
+
+
 def test_bootstrap_difference_is_zero_for_equal_scores_and_large_for_a_perfect_one():
     rng = np.random.default_rng(0)
-    video = np.repeat(np.arange(60), 3)
+    counts = np.full(60, 3)
     labels = rng.random(180) < 0.5
     noise = rng.random((3, 180))
-    same = bootstrap_auc_difference(noise, noise, labels, video, rng, reps=50)
+
+    def metric(scores, picked):
+        return auc(scores[picked], labels[picked])
+
+    same = bootstrap_difference(metric, noise, noise, counts, rng, reps=50)
     assert np.allclose(same, 0.0)
     perfect = labels[None, :] + 0.01 * noise
-    better = bootstrap_auc_difference(noise, perfect, labels, video, rng, reps=50)
+    better = bootstrap_difference(metric, noise, perfect, counts, rng, reps=50)
     assert 0.3 < better.mean() < 0.7
