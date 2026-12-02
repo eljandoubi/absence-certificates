@@ -1,0 +1,29 @@
+{
+ "videos": 4000,
+ "events": 1944,
+ "events_by_duration": {
+  "1": 239,
+  "2": 229,
+  "3-4": 507,
+  "5-8": 969
+ },
+ "absent_by_gap": {
+  "0-1": 448,
+  "2-3": 445,
+  "4-6": 689,
+  "7+": 474
+ },
+ "videos_by_occlusion": {
+  "0": 1817,
+  "(0,0.15]": 297,
+  "(0.15,0.30]": 653,
+  "(0.30,0.50]": 810,
+  "(0.50,1]": 423
+ },
+ "share_observable": 0.387,
+ "share_observable_events": 0.38323045267489714,
+ "share_observable_absent": 0.39056420233463035,
+ "share_determinable_absent": 0.7247081712062257,
+ "absent_observable_not_determinable": 0,
+ "absent_determinable_not_observable": 687
+}
