@@ -161,7 +161,7 @@ With 100 labelled videos the clip classifier certifies 23.4 percent of the absen
 
 ### Occlusion
 
-Only videos with no occluded frame are certified: 80.7 to 81.0 percent of the absent videos in that bin, and none in the other four. This follows from the rules, since a frame the pixel rule accepts is also observable under the truth rule.
+Only videos with no occluded frame are certified: 80.7 to 81.0 percent of the absent videos in that bin, and none in the other four. This follows from the rules for the single rectangular occluder of the simulator, since a frame the pixel rule accepts is then also observable under the truth rule.
 
 <!-- table:conformal_occlusion -->
 undecided share (%) at alpha = 0.05, by occluded fraction
