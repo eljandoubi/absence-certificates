@@ -6,7 +6,7 @@ The videos are 32 by 32 clips of 16 to 24 frames. A red square and a blue circle
 
 ## Results
 
-All numbers below are copied from `results/` by `scripts/report.py`. Each training size N (100, 300 or 1,000 labelled videos) has three seeds, and each seed has its own training videos and initialisation. Every model scores one pool of 4,000 videos, with 1,944 events and 2,056 absent videos. Calibration and test sets for the certificate come from 200 random re-splits of that pool. A video's occluded fraction is the share of its frames in which a grey rectangle hides at least 20 percent of the area around the two sprites. Method notes define the columns of the tables.
+The tables below are copied from `results/` by `scripts/report.py`, and the numbers in the text are read from the same files. Each training size N (100, 300 or 1,000 labelled videos) has three seeds, and each seed has its own training videos and initialisation. Every model scores one pool of 4,000 videos, with 1,944 events and 2,056 absent videos. Calibration and test sets for the certificate come from 200 random re-splits of that pool. A video's occluded fraction is the share of its frames in which a grey rectangle hides at least 20 percent of the area around the two sprites. Method notes define the columns of the tables.
 
 ### Summary
 
