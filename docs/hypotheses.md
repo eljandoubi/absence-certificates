@@ -118,3 +118,8 @@ the old text kept.
   verdicts unchanged. A probe of the review, the displacement of the blue centroid
   on two subsets of 100 test videos, gave AUCs of 0.66 and 0.65 before the script
   was run.
+- 2026-12-04, after the third review: the table of the extra windows lists the
+  negative windows of the labelled videos (`negative_windows` in
+  `results/grey_windows.json`) and the share of the drawn negatives that they make
+  at N = 100, in the main runs and in the control. It is descriptive, has no
+  threshold and leaves H5 and its verdict unchanged.
