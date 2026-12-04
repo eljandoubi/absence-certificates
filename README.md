@@ -340,7 +340,7 @@ mean displacement of the blue centroid per frame in the first three frames, clip
 
 A model that sees only the first three frames scores a clip AUC of 0.665 on the clips with no contact or grey in them, and 0.674 on all clips. The trained detectors score 0.761 to 0.983 on clips (video AUC, plain classifier table) and 0.8614 to 0.9723 on windows (window AUC without extras, data efficiency table). They see the whole clip, so their AUCs do not bound what they take from motion. The study does not isolate whether the detectors use contact. They can use motion, and they can use the occluder, which in 40 percent of the videos is aimed at the middle contact frame of an event or at the closest approach of an absent video.
 
-**Mutation check.** `scripts/mutants.py` applies 81 hand-made faults, one at a time, to the package or to a script in a copy of the repository without its history, and runs the tests on the copy until one fails. The copy is run once without a fault first and has to pass. One test, which checks that each fault text occurs once in the source, reads the changed copy and is skipped. `results/mutants.txt` lists the failing test of each fault.
+**Mutation check.** `scripts/mutants.py` applies 118 hand-made faults, one at a time, to the package or to a script in a copy of the repository without its history, and runs the tests on the copy until one fails. The copy is run once without a fault first and has to pass. One test, which checks that each fault text occurs once in the source, reads the changed copy and is skipped. `results/mutants.txt` lists the failing test of each fault.
 
 ## Limits
 

@@ -1407,3 +1407,9 @@ def test_readme_quotes_the_dilution_ranges_of_the_results():
     for extra in (main, control):
         low, high = min(shares(extra)), max(shares(extra))
         assert f"{low:.1f} to {high:.1f} percent of the time" in readme
+
+
+def test_readme_states_the_number_of_hand_made_faults():
+    mutants = load_script("mutants")
+    readme = (ROOT / "README.md").read_text()
+    assert f"applies {len(mutants.MUTANTS)} hand-made faults" in readme
