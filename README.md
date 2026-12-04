@@ -195,10 +195,10 @@ The undecided share is 10.8 to 10.9 percent with no occluded frame, 61.2 to 66.9
 
 ### Duration and closest approach
 
-The risk by event duration is the share of events of that duration that the certificate declares absent, and the shortest safe duration is the shortest one from which every longer bin is at most alpha.
+The risk by event duration is the share of events of that duration that the certificate declares absent. The last column gives the shortest duration from which the mean risk of every longer bin, averaged over the 200 re-splits, is at most alpha. It is a bin picked from observed means and not a bound for events of that duration on new data. A bin that no re-split measures is never counted as safe and stops the scan. Here every bin holds events in every re-split.
 
 <!-- table:conformal_duration -->
-| seed | alpha | 1 frames | 2 frames | 3-4 frames | 5-8 frames | shortest safe duration |
+| seed | alpha | 1 frames | 2 frames | 3-4 frames | 5-8 frames | shortest duration at or below alpha (observed means) |
 |---|---|---|---|---|---|---|
 | 0 | 0.01 | 6.8 | 0.9 | 0.0 | 0.0 | 2 |
 | 0 | 0.05 | 26.2 | 8.5 | 1.9 | 0.5 | 3-4 |
@@ -211,7 +211,7 @@ The risk by event duration is the share of events of that duration that the cert
 | 2 | 0.1 | 36.2 | 18.0 | 9.6 | 1.8 | 3-4 |
 <!-- end:conformal_duration -->
 
-At alpha 0.05 the one-frame bin has a risk of 26.2 to 28.2 percent and the two-frame bin 7.5 to 8.5 percent. Events of 3 to 4 frames stay at 1.9 to 2.2 percent and those of 5 to 8 frames at 0.0 to 0.5 percent. The shortest safe duration is 3 to 4 frames in all three seeds. Overall the guarantee covers the events as a whole, and the short ones use up most of the budget.
+At alpha 0.05 the one-frame bin has a risk of 26.2 to 28.2 percent and the two-frame bin 7.5 to 8.5 percent. Events of 3 to 4 frames stay at 1.9 to 2.2 percent and those of 5 to 8 frames at 0.0 to 0.5 percent. The shortest duration by that criterion is 3 to 4 frames in all three seeds. Overall the guarantee covers the events as a whole, and the short ones use up most of the budget.
 
 The share of absent videos that are certified varies little with the closest approach of the sprites (alpha 0.05):
 

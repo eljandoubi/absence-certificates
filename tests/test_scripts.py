@@ -872,6 +872,25 @@ def test_extras_table_refuses_the_logs_of_another_run_too(tmp_path):
         report.section_extras(tmp_path)
 
 
+def test_duration_column_tells_none_from_not_established():
+    report = load_script("report")
+
+    def cell(shortest, *means):
+        bins = dict(zip(("1", "2", "3-4", "5-8"), means, strict=True))
+        return {
+            "shortest_safe_duration": shortest,
+            "risk_by_duration": {b: {"mean": m} for b, m in bins.items()},
+        }
+
+    assert report.shortest_duration(cell("3-4", 0.3, 0.1, 0.02, 0.0)) == "3-4"
+    assert report.shortest_duration(cell(None, 0.3, 0.1, 0.06, 0.2)) == "none"
+    unmeasured = cell(None, 0.3, 0.1, 0.02, None)
+    assert report.shortest_duration(unmeasured) == "not established"
+    # the longest bin is measured and above alpha, so no duration is safe whatever
+    # the first bin holds
+    assert report.shortest_duration(cell(None, None, 0.1, 0.06, 0.2)) == "none"
+
+
 def test_pooled_cell_shows_the_rate_with_its_clustered_interval():
     report = load_script("report")
     cells = {

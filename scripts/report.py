@@ -183,6 +183,14 @@ def plain_blocks(results: Path) -> dict:
     return {name: text.strip() for name, text in blocks.items()}
 
 
+def shortest_duration(cell: dict) -> str:
+    """The shortest duration at or below alpha, none, or not established."""
+    if cell["shortest_safe_duration"]:
+        return cell["shortest_safe_duration"]
+    longest = cell["risk_by_duration"][DURATION_LABELS[-1]]
+    return "not established" if longest["mean"] is None else "none"
+
+
 def seed_rows(conformal: dict, key: str, cells) -> list:
     """One row per seed and alpha of the primary detector (window, N = 1,000)."""
     rows = []
@@ -232,7 +240,7 @@ def conformal_blocks(results: Path) -> dict:
         lambda seed, c: (
             (seed, c["alpha"])
             + tuple(pct(c["risk_by_duration"][b]["mean"]) for b in DURATION_LABELS)
-            + (c["shortest_safe_duration"] or "none",)
+            + (shortest_duration(c),)
         ),
     )
     occlusion = seed_rows(
@@ -290,7 +298,7 @@ def conformal_blocks(results: Path) -> dict:
         "duration": table(
             ["seed", "alpha"]
             + [f"{b} frames" for b in DURATION_LABELS]
-            + ["shortest safe duration"],
+            + ["shortest duration at or below alpha (observed means)"],
             duration,
         ),
         "occlusion": "undecided share (%) at alpha = 0.05, by occluded fraction\n\n"
