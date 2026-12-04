@@ -283,6 +283,17 @@ def test_the_run_identity_follows_the_configuration_and_the_seed(monkeypatch):
     assert len({base, *others}) == 1 + len(others)
 
 
+def test_the_control_keeps_its_scores_apart_from_the_main_scores(tmp_path):
+    efficiency = load_script("efficiency")
+    paths = [
+        efficiency.scores_path(tmp_path, n, seed, clean)
+        for n, seed, clean in product((100, 300), SEEDS, (False, True))
+    ]
+    assert len(set(paths)) == len(paths)
+    assert paths[0].name == "eff_n100_s0.npz"
+    assert paths[1].name == "eff_clean_n100_s0.npz"
+
+
 def test_a_run_is_done_only_with_its_log_and_its_scores(tmp_path):
     efficiency = load_script("efficiency")
     work, out = efficiency_folders(tmp_path)
