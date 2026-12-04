@@ -755,8 +755,14 @@ def patch_log(root, seed, folder="efficiency", **fields):
 IDS = ["aaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbb", "cccccccccccccccc"]
 
 
-def test_extras_table_puts_the_main_and_control_counts_side_by_side(tmp_path):
-    report = load_script("report")
+def write_grey_windows(root, negatives, n=100):
+    """A grey_windows.json that holds the negative windows of each seed's videos."""
+    labelled = {str(seed): {"negative_windows": k} for seed, k in enumerate(negatives)}
+    write_json(root / "grey_windows.json", {"n": n, "labelled": labelled})
+
+
+def write_extras_runs(root):
+    """Main and control logs of N = 100: 70 and 56 extra windows, plus the seed."""
     for folder, videos, windows, contact in (
         ("efficiency", 10, 70, 4),
         ("efficiency_clean", 8, 56, 0),
@@ -769,11 +775,32 @@ def test_extras_table_puts_the_main_and_control_counts_side_by_side(tmp_path):
             )
             for seed in SEEDS
         ]
-        write_efficiency(tmp_path, logs, folder)
+        write_efficiency(root, logs, folder)
+
+
+def test_extras_table_puts_the_main_and_control_counts_side_by_side(tmp_path):
+    report = load_script("report")
+    write_extras_runs(tmp_path)
+    write_grey_windows(tmp_path, [30, 29, 18])
     rows = report.section_extras(tmp_path).splitlines()
-    assert rows[2] == "| 0 | 10 | 8 | 70 | 56 | 4 | 0 |"
-    assert rows[4] == "| 2 | 12 | 10 | 72 | 58 | 4 | 0 |"
+    # labelled negatives over labelled plus extra windows: 30 / 100 and 30 / 86 for
+    # seed 0, 29 / 100 and 29 / 86 for seed 1, 18 / 90 and 18 / 76 for seed 2
+    assert rows[2] == "| 0 | 10 | 8 | 70 | 56 | 4 | 0 | 30 | 30.0 | 34.9 |"
+    assert rows[3] == "| 1 | 11 | 9 | 71 | 57 | 4 | 0 | 29 | 29.0 | 33.7 |"
+    assert rows[4] == "| 2 | 12 | 10 | 72 | 58 | 4 | 0 | 18 | 20.0 | 23.7 |"
     assert len(rows) == 5
+
+
+def test_extras_table_needs_the_negative_windows_of_the_100_labelled_videos(tmp_path):
+    report = load_script("report")
+    write_extras_runs(tmp_path)
+    with pytest.raises(SystemExit) as stop:
+        report.section_extras(tmp_path)
+    assert "grey_windows.json is missing" in str(stop.value.code)
+    write_grey_windows(tmp_path, [30, 29, 18], n=300)
+    with pytest.raises(SystemExit) as stop:
+        report.section_extras(tmp_path)
+    assert "300 labelled videos, not 100" in str(stop.value.code)
 
 
 def test_efficiency_table_gives_the_share_of_the_extras_that_hold_an_event(tmp_path):
@@ -1359,3 +1386,24 @@ def test_readme_quotes_the_motion_only_aucs_of_the_results():
     assert f"and {everything} on all clips" in readme
     both = f"a clip AUC of {clean} and a window AUC of {window['clean']['auc']:.3f}"
     assert both in readme
+
+
+def test_readme_quotes_the_dilution_ranges_of_the_results():
+    results = ROOT / "results"
+    counts = json.loads((results / "grey_windows.json").read_text())["labelled"]
+    own = [counts[str(seed)]["negative_windows"] for seed in SEEDS]
+
+    def extra_windows(folder):
+        paths = [results / folder / f"run_n100_s{seed}.json" for seed in SEEDS]
+        return [json.loads(path.read_text())["extra_windows"] for path in paths]
+
+    def shares(extra):
+        return [100 * k / (k + e) for k, e in zip(own, extra, strict=True)]
+
+    main, control = extra_windows("efficiency"), extra_windows("efficiency_clean")
+    readme = (ROOT / "README.md").read_text()
+    assert f"{min(own)} to {max(own)} of them" in readme
+    assert f"against {min(main):,} to {max(main):,} extra windows" in readme
+    for extra in (main, control):
+        low, high = min(shares(extra)), max(shares(extra))
+        assert f"{low:.1f} to {high:.1f} percent of the time" in readme

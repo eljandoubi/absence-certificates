@@ -13,7 +13,7 @@ All numbers below are copied from `results/` by `scripts/report.py`. Each traini
 - The plain clip classifier trained on 1,000 videos calls 12.3 percent of the events absent, and 19.4 percent of those that last one or two frames.
 - Conformal risk control keeps the mean risk near alpha (4.90 to 5.01 percent at alpha 0.05; H2 inconclusive). A single split ends above alpha in 36 to 50 percent of the cases across the three alphas, and in 42 to 50 percent at alpha 0.05. One-frame events carry a risk of 26.2 to 28.2 percent.
 - At alpha 0.05 the certificate declares absent 38.8 to 39.0 percent of the absent videos and leaves 59.9 to 60.7 percent undecided. Only videos with no occluded frame can be certified.
-- The certified clips did not help as extra negatives: the window AUC at N = 100 falls by 0.0335, and 11.70 to 12.79 percent of the certified clips hold an event. Without those clips, in a control that reads the simulator labels, the AUC rises by 0.0158. That is consistent with those clips contributing to the loss, but the control also changes the size and the composition of the extras.
+- The certified clips did not help as extra negatives: the window AUC at N = 100 falls by 0.0335, and on average 11.70 to 12.79 percent of the certified clips hold an event. Without those clips, in a control that reads the simulator labels, the AUC rises by 0.0158. That is consistent with those clips contributing to the loss, but the control also changes the size and the composition of the extras, and with them how often the labelled negatives are drawn.
 - The generator draws the speed of the sprites from a range that depends on the kind of video, so motion alone separates the classes to some extent. A logistic model that sees only the motion in the first three frames scores a clip AUC of 0.665 (95% interval 0.636 to 0.693) on the clips with no contact or grey in those frames, and 0.674 on all clips. The study therefore does not isolate whether the detectors use contact.
 
 ### Verdicts
@@ -251,12 +251,14 @@ The control repeats the N = 100 runs after removing the certified videos that ho
 With those videos removed, the extras raise the window AUC by 0.0158 (interval from 0.0037 to 0.0282), a mean gain below the 0.02 of H5. The share of test events declared absent at 10 percent undecided still rises, from 0.4 to 0.9 percent. This is consistent with the certified videos that hold an event contributing to the loss in the main table, but the control changes more than that. It also makes the set of extras smaller and changes its composition: the table gives the videos and the windows of both runs, and the windows with contact, which the main runs label as negatives, are all gone. The extras also differ from the labelled videos in the occluder. Grey shows in 7.5 percent of the windows of the unlabelled videos that the pixel rule accepts, which is the pool the extras come from, and in 50.0 to 60.6 percent of the positive windows of the labelled videos at N = 100. The second detector can use that as a cue for contact.
 
 <!-- table:efficiency_extras -->
-| seed | extra videos, main | extra videos, control | extra windows, main | extra windows, control | windows with contact, main | windows with contact, control |
-|---|---|---|---|---|---|---|
-| 0 | 1056 | 928 | 7414 | 6542 | 411 | 0 |
-| 1 | 891 | 760 | 6257 | 5357 | 493 | 0 |
-| 2 | 1060 | 959 | 7492 | 6784 | 341 | 0 |
+| seed | extra videos, main | extra videos, control | extra windows, main | extra windows, control | windows with contact, main | windows with contact, control | labelled negative windows | labelled share of the drawn negatives, main (%) | labelled share of the drawn negatives, control (%) |
+|---|---|---|---|---|---|---|---|---|---|
+| 0 | 1056 | 928 | 7414 | 6542 | 411 | 0 | 470 | 6.0 | 6.7 |
+| 1 | 891 | 760 | 6257 | 5357 | 493 | 0 | 553 | 8.1 | 9.4 |
+| 2 | 1060 | 959 | 7492 | 6784 | 341 | 0 | 419 | 5.3 | 5.8 |
 <!-- end:efficiency_extras -->
+
+At N = 100 the extras also dilute the labelled negatives. A negative window is drawn uniformly from the windows without contact of the labelled videos and from every window of the extras. The labelled videos give 419 to 553 of them (`negative_windows` in `results/grey_windows.json`) against 6,257 to 7,492 extra windows in the main runs (`extra_windows` in the run logs). A drawn negative is therefore a labelled one 5.3 to 8.1 percent of the time, against every time without the extras, and 5.8 to 9.4 percent of the time in the control. The last columns of the table give these shares: the labelled windows over those plus the extra windows. Both runs differ from the baseline in how often the labelled negatives are drawn as well as in what the extras contain, and the study does not separate the two.
 
 A control that removes the same number of videos at random, instead of the ones that hold an event, was not run, so the data do not separate the effect of the contaminated videos from the effect of a smaller and different set of extras. A stricter alpha would certify fewer such videos; it was not run either.
 

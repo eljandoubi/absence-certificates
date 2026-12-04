@@ -403,6 +403,17 @@ def section_efficiency(results: Path, folder: str = "efficiency") -> str:
     return table(headers, rows)
 
 
+def labelled_negative_windows(results: Path) -> list:
+    """Windows without contact in the N = 100 labelled videos of each seed."""
+    path = results / "grey_windows.json"
+    if not path.exists():
+        sys.exit(f"{path} is missing")
+    counts = json.loads(path.read_text())
+    if counts["n"] != 100:
+        sys.exit(f"{path} counts the windows of {counts['n']} labelled videos, not 100")
+    return [counts["labelled"][str(seed)]["negative_windows"] for seed in SEEDS]
+
+
 def section_extras(results: Path) -> str:
     """Videos and windows added as negatives at N = 100, main runs and control."""
     headers = [
@@ -413,16 +424,26 @@ def section_extras(results: Path) -> str:
         "extra windows, control",
         "windows with contact, main",
         "windows with contact, control",
+        "labelled negative windows",
+        "labelled share of the drawn negatives, main (%)",
+        "labelled share of the drawn negatives, control (%)",
     ]
     keys = ("extras_used", "extra_windows", "extra_windows_with_contact")
     main_runs = efficiency_runs(results, "efficiency")[1].get("100")
     control_runs = efficiency_runs(results, "efficiency_clean")[1].get("100")
     rows = []
     if main_runs and control_runs:
+        labelled = labelled_negative_windows(results)
         for seed in SEEDS:
             main, control = main_runs[seed], control_runs[seed]
+            own = labelled[seed]
             rows.append(
-                (seed,) + tuple(run[k] for k in keys for run in (main, control))
+                (seed,)
+                + tuple(run[k] for k in keys for run in (main, control))
+                + (own,)
+                + tuple(
+                    pct(own / (own + run["extra_windows"])) for run in (main, control)
+                )
             )
     return table(headers, rows)
 
