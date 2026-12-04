@@ -1,11 +1,11 @@
 caught   disk radius is strict: FAILED tests/test_geometry.py::test_gap_on_hand_drawn_offsets[0-5--1] - asser...
-caught   gap off by one: 13 passed, 1 deselected, 1 error in 3.48s
+caught   gap off by one: 16 passed, 1 deselected, 1 error in 4.49s
 caught   cover limit 25 percent: FAILED tests/test_observe.py::test_threshold_sits_between_40_and_41_of_202_pixels
 caught   margin of one pixel: FAILED tests/test_observe.py::test_grown_boxes_are_clipped_to_the_canvas - as...
 caught   union counts the overlap twice: FAILED tests/test_observe.py::test_overlapping_boxes_count_their_shared_area_once
 caught   pixel rule ignores touching grey: FAILED tests/test_observe.py::test_pixel_rule_refuses_a_sprite_that_is_only_partly_hidden
 caught   truth rule accepts exactly 20 percent: FAILED tests/test_observe.py::test_exactly_twenty_percent_is_not_observable
-caught   contact needs a gap of 0: FAILED tests/test_sim.py::test_blue_sliding_into_red_gives_six_contact_frames
+caught   contact needs a gap of 0: FAILED tests/test_scripts.py::test_the_shortcut_windows_are_clean_until_contact_enters_their_first_frames
 caught   near frames stop at 3 pixels: FAILED tests/test_sim.py::test_a_gap_of_four_pixels_is_near_and_five_is_not[20-False]
 caught   event duration only bounded: FAILED tests/test_sim.py::test_durations_and_near_miss_gaps_are_spread_over_their_targets
 caught   near miss gap only bounded: FAILED tests/test_sim.py::test_durations_and_near_miss_gaps_are_spread_over_their_targets
@@ -15,7 +15,7 @@ caught   window label needs every frame: FAILED tests/test_dataset.py::test_wind
 caught   threshold without the plus one: FAILED tests/test_analysis.py::test_mean_test_risk_over_random_splits_is_close_to_alpha_and_not_above
 caught   threshold on the score itself: FAILED tests/test_scripts.py::test_calibrate_reads_which_pool_videos_are_observable[True-1.0]
 caught   decision keeps lambda itself as happened: FAILED tests/test_stats.py::test_three_way_decision_on_hand_made_scores - ass...
-caught   ties ranked in order: FAILED tests/test_stats.py::test_auc_on_hand_computed_cases - assert 0.75 == 0.5
+caught   ties ranked in order: FAILED tests/test_scripts.py::test_shortcut_cell_scores_the_clean_clips_of_the_hand_built_stream
 caught   undecided share ignores observability: FAILED tests/test_stats.py::test_false_absence_at_a_fixed_undecided_share_on_ten_videos
 caught   extras keep their simulator label: FAILED tests/test_training.py::test_extra_videos_are_negative_whatever_the_simulator_says
 caught   positives drawn by window: FAILED tests/test_training.py::test_sampler_is_balanced_and_draws_positives_by_video
@@ -32,8 +32,8 @@ caught   grid goes on after a failed job: FAILED tests/test_scripts.py::test_gri
 caught   training leaves the checkpoint under its partial name: FAILED tests/test_scripts.py::test_train_script_saves_the_checkpoint_that_load_net_reads
 caught   efficiency run is done with its log alone: FAILED tests/test_scripts.py::test_a_run_is_done_only_with_its_log_and_its_scores
 caught   efficiency run is done with its log or its scores: FAILED tests/test_scripts.py::test_a_run_is_done_only_with_its_log_and_its_scores
-caught   control scores kept under the main name: FAILED tests/test_scripts.py::test_a_run_is_done_only_with_its_log_and_its_scores
-caught   all runs the runs that are done: FAILED tests/test_scripts.py::test_all_runs_again_every_run_whose_scores_are_missing
+caught   control scores kept under the main name: FAILED tests/test_scripts.py::test_the_control_keeps_its_scores_apart_from_the_main_scores
+caught   all runs the runs that are done: FAILED tests/test_scripts.py::test_all_runs_again_every_run_that_is_not_done
 caught   aggregate goes on without scores: FAILED tests/test_scripts.py::test_aggregate_stops_without_scores_and_keeps_the_summary
 caught   aggregate skips a partly scored size: FAILED tests/test_scripts.py::test_aggregate_stops_without_scores_and_keeps_the_summary
 caught   H2 contradicted at equality: FAILED tests/test_verdicts.py::test_h2_tolerance_is_counted_in_resplit_standard_errors
@@ -50,7 +50,7 @@ caught   extras table swaps main and control: FAILED tests/test_scripts.py::test
 caught   evaluate goes on without checkpoints: FAILED tests/test_scripts.py::test_evaluate_stops_without_a_checkpoint_and_writes_nothing
 caught   calibrate goes on without scores: FAILED tests/test_scripts.py::test_calibrate_stops_without_scores_and_keeps_the_results
 caught   bootstrap draws no units: FAILED tests/test_scripts.py::test_aggregate_gives_the_gain_of_the_second_detector_over_the_first
-caught   bootstrap draws no seeds: FAILED tests/test_stats.py::test_bootstrap_difference_draws_seeds_with_replacement
+caught   bootstrap draws no seeds: FAILED tests/test_stats.py::test_bootstrap_difference_replays_scripted_draws_of_units_and_seeds
 caught   decision flags every video when no threshold can be set: FAILED tests/test_stats.py::test_decision_at_the_two_infinite_thresholds - as...
 caught   learning rate never decays: FAILED tests/test_training.py::test_the_learning_rate_falls_to_five_percent_of_its_start[train_window_detector]
 caught   clip batches ignore the class: FAILED tests/test_training.py::test_clip_batches_hold_as_many_events_as_absent_clips
@@ -79,4 +79,41 @@ caught   calibrate treats every video as observable: FAILED tests/test_scripts.p
 caught   grey window spans nine frames: FAILED tests/test_dataset.py::test_window_grey_marks_the_windows_that_contain_a_grey_frame
 caught   grey windows counted over every unlabelled video: FAILED tests/test_scripts.py::test_grey_windows_script_counts_the_labelled_and_the_accepted_windows
 caught   positive windows with grey ignore the contact: FAILED tests/test_scripts.py::test_grey_windows_script_counts_the_labelled_and_the_accepted_windows
-81 of 81 caught
+caught   an unmeasured duration bin counts as safe: FAILED tests/test_analysis.py::test_an_unmeasured_duration_bin_is_never_safe
+caught   duration error counts every re-split: FAILED tests/test_analysis.py::test_duration_standard_error_counts_the_re_splits_that_measure_the_bin
+caught   bootstrap keeps the draws without a value: FAILED tests/test_scripts.py::test_aggregate_skips_the_draws_without_both_classes_and_counts_them
+caught   miss rate without an event is zero: FAILED tests/test_scripts.py::test_aggregate_skips_the_draws_without_both_classes_and_counts_them
+caught   window AUC of a draw with one class is computed: FAILED tests/test_scripts.py::test_aggregate_skips_the_draws_without_both_classes_and_counts_them
+caught   skipped AUC draws not counted: FAILED tests/test_scripts.py::test_aggregate_skips_the_draws_without_both_classes_and_counts_them
+caught   skipped miss draws not counted: FAILED tests/test_scripts.py::test_aggregate_skips_the_draws_without_both_classes_and_counts_them
+caught   aggregate does not check the runs: FAILED tests/test_scripts.py::test_aggregate_refuses_a_run_whose_log_and_scores_do_not_match[log of another run]
+caught   summary lists no run identities: FAILED tests/test_scripts.py::test_aggregate_gives_the_gain_of_the_second_detector_over_the_first
+caught   run identity leaves out the seed: FAILED tests/test_scripts.py::test_the_run_identity_follows_the_configuration_and_the_seed
+caught   log written without its identity: FAILED tests/test_scripts.py::test_a_run_logs_its_extras_and_the_events_among_them[False]
+caught   scores written without their identity: FAILED tests/test_scripts.py::test_a_run_logs_its_extras_and_the_events_among_them[False]
+caught   report accepts the logs of another run: FAILED tests/test_scripts.py::test_report_refuses_a_log_whose_identity_is_not_the_one_in_the_summary[dddddddddddddddd]
+caught   report accepts a gain that the log does not give: FAILED tests/test_scripts.py::test_report_refuses_a_log_that_does_not_reproduce_the_summary_gain[0-auc_with_extras-0.8]
+caught   report tolerance of a thousandth: FAILED tests/test_scripts.py::test_report_accepts_a_gain_that_is_off_by_less_than_a_billionth
+caught   duration column calls an unmeasured bin none: FAILED tests/test_scripts.py::test_duration_column_tells_none_from_not_established
+caught   duration column looks at the shortest bin: FAILED tests/test_scripts.py::test_duration_column_tells_none_from_not_established
+caught   shortcut table shows the blue displacement as the model AUC: FAILED tests/test_scripts.py::test_shortcut_table_shows_each_auc_with_its_interval_and_the_motion_by_kind
+caught   shortcut table swaps the clean and the all rows: FAILED tests/test_scripts.py::test_shortcut_table_shows_each_auc_with_its_interval_and_the_motion_by_kind
+caught   labelled share over the extra windows alone: FAILED tests/test_scripts.py::test_extras_table_puts_the_main_and_control_counts_side_by_side
+caught   labelled negatives of the first seed for every seed: FAILED tests/test_scripts.py::test_extras_table_puts_the_main_and_control_counts_side_by_side
+caught   labelled negatives read for another size: FAILED tests/test_scripts.py::test_extras_table_needs_the_negative_windows_of_the_100_labelled_videos
+caught   motion read from four frames: FAILED tests/test_scripts.py::test_the_shortcut_features_and_clean_spans_of_seven_hand_built_clips
+caught   clean span ignores the grey pixels: FAILED tests/test_scripts.py::test_the_shortcut_features_and_clean_spans_of_seven_hand_built_clips
+caught   clean span ignores the contact: FAILED tests/test_scripts.py::test_the_shortcut_features_and_clean_spans_of_seven_hand_built_clips
+caught   mean step divides by every step: FAILED tests/test_scripts.py::test_centroid_and_mean_step_on_hand_made_values
+caught   second motion feature is the red displacement: FAILED tests/test_scripts.py::test_the_shortcut_features_and_clean_spans_of_seven_hand_built_clips
+caught   missing motion filled with zero: FAILED tests/test_scripts.py::test_logistic_score_rises_with_the_feature_and_fills_a_missing_value
+caught   constant motion feature left unscaled: FAILED tests/test_scripts.py::test_logistic_score_rises_with_the_feature_and_fills_a_missing_value
+caught   motion predictor fitted on the test videos: FAILED tests/test_scripts.py::test_shortcut_script_counts_the_clean_clips_and_windows_of_its_streams
+caught   AUC of the blue displacement reads the offset: FAILED tests/test_scripts.py::test_shortcut_cell_scores_the_clean_clips_of_the_hand_built_stream
+caught   far clips start at a closest gap above 7: FAILED tests/test_scripts.py::test_blue_displacement_by_kind_counts_only_the_clean_clips
+caught   AUC draw with one class is computed: FAILED tests/test_scripts.py::test_bootstrap_auc_leaves_out_the_draws_that_hold_one_class
+caught   AUC interval of 90 percent: FAILED tests/test_scripts.py::test_bootstrap_auc_interval_is_the_2_5th_to_97_5th_percentile
+caught   AUC draw reads the rows of the first videos: FAILED tests/test_scripts.py::test_bootstrap_auc_of_a_perfect_score_is_one_to_one
+caught   motion predictor with a stronger ridge: FAILED tests/test_scripts.py::test_committed_shortcut_results_record_the_settings_of_the_script
+caught   motion bootstrap from another seed: FAILED tests/test_scripts.py::test_committed_shortcut_results_record_the_settings_of_the_script
+118 of 118 caught
