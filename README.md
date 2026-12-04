@@ -14,6 +14,7 @@ All numbers below are copied from `results/` by `scripts/report.py`. Each traini
 - Conformal risk control keeps the mean risk near alpha (4.90 to 5.01 percent at alpha 0.05; H2 inconclusive). A single split ends above alpha in 36 to 50 percent of the cases across the three alphas, and in 42 to 50 percent at alpha 0.05. One-frame events carry a risk of 26.2 to 28.2 percent.
 - At alpha 0.05 the certificate declares absent 38.8 to 39.0 percent of the absent videos and leaves 59.9 to 60.7 percent undecided. Only videos with no occluded frame can be certified.
 - The certified clips did not help as extra negatives: the window AUC at N = 100 falls by 0.0335, and 11.70 to 12.79 percent of the certified clips hold an event. Without those clips, in a control that reads the simulator labels, the AUC rises by 0.0158. That is consistent with those clips contributing to the loss, but the control also changes the size and the composition of the extras.
+- The generator draws the speed of the sprites from a range that depends on the kind of video, so motion alone separates the classes to some extent. A logistic model that sees only the motion in the first three frames scores a clip AUC of 0.665 (95% interval 0.636 to 0.693) on the clips with no contact or grey in those frames, and 0.674 on all clips. The study therefore does not isolate whether the detectors use contact.
 
 ### Verdicts
 
@@ -264,7 +265,7 @@ A control that removes the same number of videos at random, instead of the ones 
 - `src/absentcert/sim.py`: the seeded video generator and the exact labels. `geometry.py` holds the pixel gap table and the wall bounce, `canvas.py` the drawing, `observe.py` the two observability rules, `windows.py` the windows of 8 frames, `dataset.py` the video sets.
 - `src/absentcert/stats.py`: Clopper-Pearson intervals, the risk control threshold, the three-way decision, AUC, the paired bootstrap and the rate with an event-resampling interval. `analysis.py` bins the results and runs the 200 re-splits, `verdicts.py` turns the tables into verdicts.
 - `src/absentcert/models.py`, `training.py` and `runs.py`: the network (65,109 parameters), the two training loops and the step budget of each run.
-- `scripts/`: `grid.sh` and `train.py` train the models, `evaluate.py` scores the pool, `pooled_intervals.py` gives the intervals of the pooled miss rates, `calibrate.py` runs the re-splits, `efficiency.py` runs the data efficiency experiment, `grey_windows.py` counts the windows that show a grey pixel, `report.py` prints and fills the tables, `figures.py` draws the figures, `mutants.py` applies hand-made faults to a copy of the code.
+- `scripts/`: `grid.sh` and `train.py` train the models, `evaluate.py` scores the pool, `pooled_intervals.py` gives the intervals of the pooled miss rates, `calibrate.py` runs the re-splits, `efficiency.py` runs the data efficiency experiment, `grey_windows.py` counts the windows that show a grey pixel, `shortcut.py` scores the event label from the motion of the first three frames, `report.py` prints and fills the tables, `figures.py` draws the figures, `mutants.py` applies hand-made faults to a copy of the code.
 - `docs/hypotheses.md`: the five hypotheses, committed before any evaluation script ran.
 - `results/`: the JSON files, the figures and the mutation check behind every number above.
 - `tests/`: hand-calculated expectations for the geometry, the rules, the threshold, the intervals and the report, and tests of when the scripts run a job, skip it or stop.
@@ -284,6 +285,7 @@ python scripts/efficiency.py all --work $WORK
 for s in 0 1 2; do python scripts/efficiency.py run --work $WORK --clean --n 100 --seed $s; done
 python scripts/efficiency.py aggregate --work $WORK --clean
 python scripts/grey_windows.py
+python scripts/shortcut.py
 python scripts/figures.py
 python scripts/report.py --readme README.md
 python scripts/mutants.py
@@ -295,7 +297,7 @@ Videos are generated on the fly from a seed and are never written to disk; `$WOR
 
 ## Method notes
 
-**Videos.** Frames are stored as palette indices (background, red, blue, green, yellow, grey) and expanded to RGB when a network reads them, so a colour is matched exactly. The square has side 5 and the circle radius 3. Each sprite moves on a straight line that is folded between the walls, so a bounce is exact. A pair of paths is drawn by rejection sampling on the exact per-frame gap until the requested duration (1 to 8 contact frames in one run) or the requested closest approach (0 to 6 empty pixels, no contact) is met. Half of the videos hold the event, three quarters of the others are near misses and the rest keep the sprites at least 7 pixels apart. The grey occluder is absent from 35 percent of the videos, aimed at the middle contact frame or at the closest approach in 40 percent, and placed at random in 25 percent. Its length is drawn from 3 frames up to the length of the clip, and an aimed occluder that starts near the end of the clip is cut off there, so a few videos show it for only 1 or 2 frames. It is opaque and it is drawn last, so the grey pixels are exactly the occluder.
+**Videos.** Frames are stored as palette indices (background, red, blue, green, yellow, grey) and expanded to RGB when a network reads them, so a colour is matched exactly. The square has side 5 and the circle radius 3. Each sprite moves on a straight line that is folded between the walls, so a bounce is exact. A pair of paths is drawn by rejection sampling on the exact per-frame gap until the requested duration (1 to 8 contact frames in one run) or the requested closest approach (0 to 6 empty pixels, no contact) is met. Half of the videos hold the event, three quarters of the others are near misses and the rest keep the sprites at least 7 pixels apart. Their relative speed is drawn between 0.3 and 6 pixels per frame for an event, 4 for a near miss and 2 for the rest. Proposals are drawn until one fits the target, so the motion depends on the kind of video. The grey occluder is absent from 35 percent of the videos, aimed at the middle contact frame or at the closest approach in 40 percent, and placed at random in 25 percent. Its length is drawn from 3 frames up to the length of the clip, and an aimed occluder that starts near the end of the clip is cut off there, so a few videos show it for only 1 or 2 frames. It is opaque and it is drawn last, so the grey pixels are exactly the occluder.
 
 **Labels.** The two sprites are in contact when their masks share a pixel. The gap is the Chebyshev distance between the closest pixels minus one, so 0 means touching without overlap; it is read from one 63 by 63 table built from the masks. The duration is the number of contact frames.
 
@@ -313,6 +315,29 @@ Videos are generated on the fly from a seed and are never written to disk; `$WOR
 
 **Data efficiency.** A first-stage window detector trained on N labelled videos is calibrated at $\alpha = 0.05$ on 800 other labelled videos (the `calib` stream, whose labels are not counted in N). It certifies clips of 5,000 unlabelled videos, at most 3,000 of which are kept. A second detector with the same seed and step budget trains on the N labelled videos plus every window of the kept videos as negatives. Both detectors are scored on 2,000 test videos. The paired differences come with a bootstrap that resamples the 2,000 test videos, each with all its windows for the window AUC, and the seeds (2,000 replicates). A draw in which a metric is not defined, because it holds no event or one class of windows, is skipped, and the summary counts the skipped draws of each interval (`auc_difference_skipped_draws` and `false_absence_difference_skipped_draws`). The summaries committed in `results/` predate that count; with 995 events among the 2,000 test videos, a draw without one is not a practical case. "Miss at 10 percent undecided" is the share of test events declared absent at the largest threshold that leaves at most 10 percent of the test videos undecided. The control, added after the first N = 100 runs and noted in `docs/hypotheses.md`, repeats the N = 100 runs with the certified videos that hold an event removed. It reads the simulator labels, which no real pipeline has.
 
+**Motion-only predictor.** Because the speed of the sprites depends on the kind of video (see Videos), a detector can score above chance without seeing contact. `scripts/shortcut.py` measures how far motion alone goes. For each clip, and for each window, it takes the first three frames and computes two features: the mean displacement of the blue centroid per frame, and the mean displacement per frame of the offset between the blue and red centroids. A ridge logistic regression on the two standardised features, fitted on 2,000 videos of the `val` stream, scores the 2,000 test videos against the event label of the clip or the contact label of the window. Its loss is the mean log loss plus 0.001 times the sum of the squared weights. A feature with no known step takes the mean of the fitted rows. Rows marked no contact or grey keep the clips or windows whose first three frames hold neither, where both sprites are fully visible and the features are pure motion. Rows marked all keep every clip or window, where a covered or hidden sprite also moves its visible centroid. Intervals resample test videos with all their windows (2,000 replicates, generator seed 0).
+
+<!-- table:shortcut -->
+AUC of a model that sees only the motion of the first three frames
+
+| scored | rows | positive | AUC of the model [95% interval] | AUC of the blue displacement alone |
+|---|---|---|---|---|
+| clips, no contact or grey in the first 3 frames | 1375 | 681 | 0.665 [0.636, 0.693] | 0.670 |
+| clips, all | 2000 | 995 | 0.674 [0.650, 0.698] | 0.677 |
+| windows, no contact or grey in the first 3 frames | 6839 | 1186 | 0.633 [0.609, 0.657] | 0.629 |
+| windows, all | 14013 | 4599 | 0.626 [0.609, 0.643] | 0.616 |
+
+mean displacement of the blue centroid per frame in the first three frames, clips with no contact or grey there
+
+| kind | clips | mean pixels per frame |
+|---|---|---|
+| event | 681 | 2.51 |
+| near miss | 546 | 1.88 |
+| far | 148 | 1.41 |
+<!-- end:shortcut -->
+
+A model that sees only the first three frames scores a clip AUC of 0.665 on the clips with no contact or grey in them, and 0.674 on all clips. The trained detectors score 0.761 to 0.983 on clips (video AUC, plain classifier table) and 0.8614 to 0.9723 on windows (window AUC without extras, data efficiency table). They see the whole clip, so their AUCs do not bound what they take from motion. The study does not isolate whether the detectors use contact. They can use motion, and they can use the occluder, which in 40 percent of the videos is aimed at the middle contact frame of an event or at the closest approach of an absent video.
+
 **Mutation check.** `scripts/mutants.py` applies 81 hand-made faults, one at a time, to the package or to a script in a copy of the repository without its history, and runs the tests on the copy until one fails. The copy is run once without a fault first and has to pass. One test, which checks that each fault text occurs once in the source, reads the changed copy and is skipped. `results/mutants.txt` lists the failing test of each fault.
 
 ## Limits
@@ -323,6 +348,7 @@ Videos are generated on the fly from a seed and are never written to disk; `$WOR
 - The guarantee is on the share of events declared absent, in expectation over the calibration draw. It does not bound the share of events among the certified videos, and the 200 re-splits reuse one pool and one model, so they are not independent draws and their standard errors are not sampling errors.
 - The efficiency experiment tests one way to use the certified videos: all their windows as negatives, with the same step budget. A smaller share of extras, a lower weight or a stricter alpha were not run. The 800 calibration videos of the first stage are labelled and are not counted in N. The control reads simulator labels, which no real pipeline has.
 - Three seeds per size and one network size; N = 3,000 was not trained. The pooled intervals resample events with their three scores, so they leave out the variation between training runs, which three seeds estimate poorly. The timings in `results/` were taken on a busy machine and say nothing about speed.
+- The speed of the sprites is drawn from a range that depends on the kind of video, and the occluder is aimed, in 40 percent of the videos, at the middle contact frame of an event or at the closest approach of an absent video. A model that sees only the first three frames, with no contact or grey in them, scores a clip AUC of 0.665 and a window AUC of 0.633, so the AUCs of the detectors do not show that they see contact, and the study does not isolate it. A generator with one speed range for every kind of video, and a comparison on the first frames of each clip, were not run.
 
 ## License
 

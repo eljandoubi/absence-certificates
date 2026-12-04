@@ -1,0 +1,76 @@
+{
+ "frames": 3,
+ "fit": {
+  "stream": "val",
+  "videos": 2000
+ },
+ "test": {
+  "stream": "test",
+  "videos": 2000
+ },
+ "reps": 2000,
+ "ridge": 0.001,
+ "seed": 0,
+ "blue_displacement_by_kind": {
+  "event": {
+   "clips": 681,
+   "mean": 2.508379952549607
+  },
+  "near_miss": {
+   "clips": 546,
+   "mean": 1.8828436567899491
+  },
+  "far": {
+   "clips": 148,
+   "mean": 1.4052639991578921
+  }
+ },
+ "clip": {
+  "clean": {
+   "rows": 1375,
+   "positive": 681,
+   "fit_rows": 1367,
+   "auc": 0.6651157181124554,
+   "interval": [
+    0.6363095133165991,
+    0.693020857323175
+   ],
+   "auc_blue_displacement": 0.6703737087771416
+  },
+  "all": {
+   "rows": 2000,
+   "positive": 995,
+   "fit_rows": 2000,
+   "auc": 0.6742733568339209,
+   "interval": [
+    0.6501489090933549,
+    0.6977617817354999
+   ],
+   "auc_blue_displacement": 0.6767749193729843
+  }
+ },
+ "window": {
+  "clean": {
+   "rows": 6839,
+   "positive": 1186,
+   "fit_rows": 6749,
+   "auc": 0.6326611338306541,
+   "interval": [
+    0.6086014619333542,
+    0.6572727404803576
+   ],
+   "auc_blue_displacement": 0.629094104251231
+  },
+  "all": {
+   "rows": 14013,
+   "positive": 4599,
+   "fit_rows": 13969,
+   "auc": 0.6256774514258995,
+   "interval": [
+    0.6086819458145095,
+    0.6433281528547494
+   ],
+   "auc_blue_displacement": 0.6156064007042293
+  }
+ }
+}

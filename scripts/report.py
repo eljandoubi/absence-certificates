@@ -427,6 +427,44 @@ def section_extras(results: Path) -> str:
     return table(headers, rows)
 
 
+def section_shortcut(results: Path) -> str:
+    """AUC of the motion-only predictor, and the blue displacement by kind."""
+    study = load(results / "shortcut.json")
+    names = {"clip": "clips", "window": "windows"}
+    rows = []
+    for level, kind in product(("clip", "window"), ("clean", "all")):
+        cell = study[level][kind]
+        low, high = cell["interval"]
+        which = "no contact or grey in the first 3 frames" if kind == "clean" else "all"
+        rows.append(
+            (
+                f"{names[level]}, {which}",
+                cell["rows"],
+                cell["positive"],
+                f"{cell['auc']:.3f} [{low:.3f}, {high:.3f}]",
+                f"{cell['auc_blue_displacement']:.3f}",
+            )
+        )
+    by_kind = [
+        (name.replace("_", " "), cell["clips"], f"{cell['mean']:.2f}")
+        for name, cell in study["blue_displacement_by_kind"].items()
+    ]
+    headers = [
+        "scored",
+        "rows",
+        "positive",
+        "AUC of the model [95% interval]",
+        "AUC of the blue displacement alone",
+    ]
+    return (
+        "AUC of a model that sees only the motion of the first three frames\n\n"
+        + table(headers, rows)
+        + "\n\nmean displacement of the blue centroid per frame in the first three "
+        "frames, clips with no contact or grey there\n\n"
+        + table(["kind", "clips", "mean pixels per frame"], by_kind)
+    )
+
+
 CLAIMS = {
     "H1": "plain classifier misses above 20% of events of 1 or 2 frames (N = 1,000)",
     "H2": "mean test risk is at most alpha over 200 re-splits, each alpha",
@@ -503,6 +541,7 @@ SECTIONS = {
     "efficiency": section_efficiency,
     "efficiency_clean": lambda r: section_efficiency(r, "efficiency_clean"),
     "efficiency_extras": section_extras,
+    "shortcut": section_shortcut,
     "verdicts": section_verdicts,
 }
 

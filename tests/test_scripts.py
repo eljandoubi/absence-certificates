@@ -891,6 +891,48 @@ def test_duration_column_tells_none_from_not_established():
     assert report.shortest_duration(cell(None, None, 0.1, 0.06, 0.2)) == "none"
 
 
+def test_shortcut_table_shows_each_auc_with_its_interval_and_the_motion_by_kind(
+    tmp_path,
+):
+    report = load_script("report")
+
+    def cell(rows, positive, auc, low, high, blue):
+        return {
+            "rows": rows,
+            "positive": positive,
+            "auc": auc,
+            "interval": [low, high],
+            "auc_blue_displacement": blue,
+        }
+
+    study = {
+        "clip": {
+            "clean": cell(1375, 681, 0.66512, 0.63631, 0.69302, 0.67037),
+            "all": cell(2000, 995, 0.67427, 0.65015, 0.69776, 0.67677),
+        },
+        "window": {
+            "clean": cell(6839, 1186, 0.63266, 0.6086, 0.65727, 0.62909),
+            "all": cell(14013, 4599, 0.62568, 0.60868, 0.64333, 0.61561),
+        },
+        "blue_displacement_by_kind": {
+            "event": {"clips": 681, "mean": 2.508},
+            "near_miss": {"clips": 546, "mean": 1.883},
+            "far": {"clips": 148, "mean": 1.404},
+        },
+    }
+    write_json(tmp_path / "shortcut.json", study)
+    text = report.section_shortcut(tmp_path)
+    assert table_row(text, "clips, no contact or grey in the first 3 frames") == (
+        "| clips, no contact or grey in the first 3 frames | 1375 | 681 "
+        "| 0.665 [0.636, 0.693] | 0.670 |"
+    )
+    assert table_row(text, "windows, all") == (
+        "| windows, all | 14013 | 4599 | 0.626 [0.609, 0.643] | 0.616 |"
+    )
+    assert table_row(text, "near miss") == "| near miss | 546 | 1.88 |"
+    assert table_row(text, "far") == "| far | 148 | 1.40 |"
+
+
 def test_pooled_cell_shows_the_rate_with_its_clustered_interval():
     report = load_script("report")
     cells = {
@@ -954,7 +996,7 @@ def test_readme_tables_equal_the_report_output():
     report = load_script("report")
     readme = (ROOT / "README.md").read_text()
     marked = [name for name in report.SECTIONS if f"<!-- table:{name} -->" in readme]
-    assert len(marked) == 13
+    assert len(marked) == 14
     for name in marked:
         body = report.SECTIONS[name](ROOT / "results")
         assert f"<!-- table:{name} -->\n{body}\n<!-- end:{name} -->" in readme, name
@@ -1153,12 +1195,16 @@ def test_the_shortcut_windows_are_clean_until_contact_enters_their_first_frames(
 
 def test_blue_displacement_by_kind_counts_only_the_clean_clips():
     shortcut = load_script("shortcut")
-    by_kind = shortcut.displacement_by_kind(shortcut_set())
+    videos = shortcut_set()
+    by_kind = shortcut.displacement_by_kind(videos)
     assert by_kind == {
         "event": {"clips": 2, "mean": 2.0},
         "near_miss": {"clips": 2, "mean": 0.0},
         "far": {"clips": 1, "mean": 1.0},
     }
+    # a closest gap of 6 pixels is still a near miss and one of 7 is a far clip
+    videos.gap_min[[2, 3]] = [6, 7]
+    assert shortcut.displacement_by_kind(videos) == by_kind
 
 
 def test_logistic_score_rises_with_the_feature_and_fills_a_missing_value():
@@ -1180,6 +1226,58 @@ def test_bootstrap_auc_of_a_perfect_score_is_one_to_one():
         label.astype(float), label, video, np.random.default_rng(0), reps=30
     )
     assert (low, high) == (1.0, 1.0)
+
+
+class ScriptedPicks:
+    """Hands out the given resamples in order, as rng.integers would."""
+
+    def __init__(self, *picks):
+        self.picks = [np.asarray(pick) for pick in picks]
+
+    def integers(self, low, high, size):
+        pick = self.picks.pop(0)
+        assert pick.shape == (size,) and low <= pick.min() and pick.max() < high
+        return pick
+
+
+def test_bootstrap_auc_resamples_whole_videos_with_all_their_rows():
+    shortcut = load_script("shortcut")
+    video = np.array([0, 0, 1, 1, 1, 2])  # the videos own 2, 3 and 1 rows
+    score = np.array([0.1, 0.4, 0.3, 0.2, 0.5, 0.35])
+    label = np.array([False, True, True, False, True, False])
+    # the picks 1, 1, 2 give the rows 2, 3, 4, 2, 3, 4, 5: the four positives, scoring
+    # 0.3, 0.5, 0.3, 0.5, beat the two negatives of 0.2 in all eight pairs and the
+    # negative of 0.35 in two of four, so 10 of the 12 pairs are won
+    rng = ScriptedPicks([1, 1, 2])
+    interval = shortcut.bootstrap_auc(score, label, video, rng, reps=1)
+    assert interval == pytest.approx([10 / 12, 10 / 12])
+
+
+def test_bootstrap_auc_leaves_out_the_draws_that_hold_one_class():
+    shortcut = load_script("shortcut")
+    label, score = np.array([True, False]), np.array([0.9, 0.1])
+    # the draws 0, 0 and 1, 1 hold one class only, 0, 1 and 1, 0 hold both
+    rng = ScriptedPicks([0, 0], [0, 1], [1, 1], [1, 0])
+    interval = shortcut.bootstrap_auc(score, label, np.array([0, 1]), rng, reps=4)
+    assert interval == [1.0, 1.0]
+    assert rng.picks == []
+
+
+def test_bootstrap_auc_interval_is_the_2_5th_to_97_5th_percentile():
+    shortcut = load_script("shortcut")
+    # each video holds a positive and a negative row: the first scores them 1 and 0,
+    # the second 0 and 1, so a draw of the first twice has AUC 1, of the second
+    # twice 0, and any mixed draw 0.5 (one win, two ties, one loss out of four)
+    video = np.array([0, 0, 1, 1])
+    label = np.array([True, False, True, False])
+    score = np.array([1.0, 0.0, 0.0, 1.0])
+    picks = [[1, 1]] + [[0, 1]] * 38 + [[0, 0]]
+    low, high = shortcut.bootstrap_auc(score, label, video, ScriptedPicks(*picks), 40)
+    # the sorted draws are one 0, thirty-eight 0.5 and one 1, so the 2.5th percentile
+    # lies 0.975 of the way from the first to the second and the 97.5th percentile
+    # 0.025 of the way from the 39th to the 40th
+    assert low == pytest.approx(0.975 * 0.5)
+    assert high == pytest.approx(0.5 + 0.025 * 0.5)
 
 
 def test_shortcut_cell_scores_the_clean_clips_of_the_hand_built_stream():
@@ -1239,3 +1337,25 @@ def test_shortcut_script_counts_the_clean_clips_and_windows_of_its_streams(
         assert cell["interval"][0] <= cell["interval"][1]
     kinds = study["blue_displacement_by_kind"]
     assert sum(kinds[name]["clips"] for name in kinds) == clips
+
+
+def test_committed_shortcut_results_record_the_settings_of_the_script():
+    shortcut = load_script("shortcut")
+    study = json.loads((ROOT / "results" / "shortcut.json").read_text())
+    assert study["frames"] == shortcut.FRAMES
+    assert study["fit"] == {"stream": "val", "videos": shortcut.FIT_VIDEOS}
+    assert study["test"] == {"stream": "test", "videos": shortcut.TEST_VIDEOS}
+    assert study["reps"] == shortcut.REPS
+    assert (study["ridge"], study["seed"]) == (shortcut.RIDGE, shortcut.SEED)
+
+
+def test_readme_quotes_the_motion_only_aucs_of_the_results():
+    study = json.loads((ROOT / "results" / "shortcut.json").read_text())
+    readme = (ROOT / "README.md").read_text()
+    clip, window = study["clip"], study["window"]
+    low, high = clip["clean"]["interval"]
+    clean, everything = f"{clip['clean']['auc']:.3f}", f"{clip['all']['auc']:.3f}"
+    assert f"a clip AUC of {clean} (95% interval {low:.3f} to {high:.3f})" in readme
+    assert f"and {everything} on all clips" in readme
+    both = f"a clip AUC of {clean} and a window AUC of {window['clean']['auc']:.3f}"
+    assert both in readme

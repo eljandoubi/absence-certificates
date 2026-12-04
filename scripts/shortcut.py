@@ -19,6 +19,7 @@ FIT_VIDEOS = 2000
 TEST_VIDEOS = 2000
 REPS = 2000
 RIDGE = 1e-3
+SEED = 0
 
 
 def centroids(frames: np.ndarray, code: int) -> np.ndarray:
@@ -143,12 +144,14 @@ def study(fit_videos: int, test_videos: int, reps: int) -> dict:
     """Everything that results/shortcut.json holds."""
     fit = make_set("val", fit_videos)
     test = make_set("test", test_videos)
-    rng = np.random.default_rng(0)
+    rng = np.random.default_rng(SEED)
     return {
         "frames": FRAMES,
         "fit": {"stream": "val", "videos": fit_videos},
         "test": {"stream": "test", "videos": test_videos},
         "reps": reps,
+        "ridge": RIDGE,
+        "seed": SEED,
         "blue_displacement_by_kind": displacement_by_kind(test),
         **{
             level: {
